@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, Download, PlusSquare, Share, Smartphone, X } from 'lucide-react';
+import { CheckCircle2, Download, PlusSquare, Share, Smartphone } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -66,21 +66,13 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
           className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] sm:p-4"
         >
           <div className="ll-sheet w-full sm:max-w-sm bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden shadow-xl">
-            <div className="flex items-center justify-between px-4 py-2.5 bg-[#FF5500] text-white">
+            <div className="px-4 pt-3 pb-2 border-b border-slate-100">
               <div className="flex items-center gap-1.5">
-                <Smartphone className="w-4 h-4" />
-                <h3 id="pwa-install-title" className="text-sm font-bold">
+                <Smartphone className="w-4 h-4 text-[#FF5500] shrink-0" />
+                <h3 id="pwa-install-title" className="text-sm font-semibold text-slate-900">
                   Install Ledgerline App
                 </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowGuide(false)}
-                aria-label="Close install instructions"
-                className="w-7 h-7 inline-flex items-center justify-center rounded-md hover:bg-white/15 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
             <div className="p-4 space-y-3 text-xs text-slate-700">
@@ -139,7 +131,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
                 onClick={() => setShowGuide(false)}
                 className="w-full h-9 text-xs font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] rounded-lg transition-colors cursor-pointer"
               >
-                Got it
+                Confirm
               </button>
             </div>
           </div>

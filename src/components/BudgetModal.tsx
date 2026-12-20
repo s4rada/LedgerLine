@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Archive, CalendarClock, RotateCcw, Trash2, X } from 'lucide-react';
+import { Archive, CalendarClock, RotateCcw, Trash2 } from 'lucide-react';
 import {
   VALIDATION_LIMITS,
   type Account,
@@ -224,21 +224,11 @@ export function BudgetModal({
           aria-hidden="true"
         />
 
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-100 shrink-0">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <CalendarClock className="w-4 h-4 text-[#FF5500] shrink-0" />
-            <h2 id="budget-modal-title" className="text-sm font-semibold text-slate-900 truncate">
-              {editingBudget ? 'Edit time budget' : 'Set time budget'}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="w-7 h-7 inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+        <div className="flex items-center gap-1.5 px-3.5 py-2.5 border-b border-slate-100 shrink-0">
+          <CalendarClock className="w-4 h-4 text-[#FF5500] shrink-0" />
+          <h2 id="budget-modal-title" className="text-sm font-semibold text-slate-900 truncate">
+            {editingBudget ? 'Edit time budget' : 'Set time budget'}
+          </h2>
         </div>
 
         <form onSubmit={handleSubmit} className="p-3.5 space-y-2.5 overflow-y-auto">
@@ -425,13 +415,22 @@ export function BudgetModal({
               <span className="text-[10px] text-slate-400">Saved to history</span>
             )}
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 h-9 rounded-lg text-xs font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {saving ? 'Saving...' : editingBudget ? 'Save changes' : 'Save budget'}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3 h-9 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-4 h-9 rounded-lg text-xs font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {saving ? 'Saving...' : editingBudget ? 'Save changes' : 'Save budget'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

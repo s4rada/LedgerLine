@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowDownRight, ArrowUpRight, X } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { VALIDATION_LIMITS, type Account, type CurrencyCode } from '../types/budget';
 import { formatMoney, formatPercent, roundMoney, todayIsoDate } from '../lib/format';
 import type { SetBalanceDirectInput } from '../lib/budgetService';
@@ -92,24 +92,14 @@ export function AdjustBalanceModal({
     >
       <div className="ll-sheet w-full sm:max-w-sm bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[85dvh] flex flex-col">
         <div className="sm:hidden w-9 h-1 bg-slate-300 rounded-full mx-auto mt-1.5 shrink-0" aria-hidden="true" />
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 shrink-0">
-          <div>
-            <h2 id="adjust-balance-title" className="text-sm font-semibold text-slate-900">
-              Update Balance
-            </h2>
-            <p className="text-[11px] text-slate-500">
-              {account.name}
-              {account.institution ? ` · ${account.institution}` : ''}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="p-1 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+        <div className="px-4 py-2.5 border-b border-slate-100 shrink-0">
+          <h2 id="adjust-balance-title" className="text-sm font-semibold text-slate-900">
+            Update Balance
+          </h2>
+          <p className="text-[11px] text-slate-500">
+            {account.name}
+            {account.institution ? ` · ${account.institution}` : ''}
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="p-4 space-y-3">

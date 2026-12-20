@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import {
   ENTRY_KIND_LABELS,
   type Account,
@@ -95,23 +95,13 @@ export function DaySpendingModal({
       <div className="ll-sheet w-full sm:max-w-sm bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[82dvh] flex flex-col">
         <div className="sm:hidden w-9 h-1 bg-slate-300 rounded-full mx-auto mt-1.5 shrink-0" aria-hidden="true" />
 
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 shrink-0">
-          <div className="min-w-0">
-            <h2 id="day-spending-title" className="text-sm font-semibold text-slate-900 truncate">
-              {formatLongDate(isoDate)}
-            </h2>
-            <p className="text-[11px] text-slate-500">
-              {dayEntries.length} {dayEntries.length === 1 ? 'entry' : 'entries'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close day spending"
-            className="w-8 h-8 inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+        <div className="px-4 py-2.5 border-b border-slate-100 shrink-0">
+          <h2 id="day-spending-title" className="text-sm font-semibold text-slate-900 truncate">
+            {formatLongDate(isoDate)}
+          </h2>
+          <p className="text-[11px] text-slate-500">
+            {dayEntries.length} {dayEntries.length === 1 ? 'entry' : 'entries'}
+          </p>
         </div>
 
         {/* Summary strip */}
@@ -192,17 +182,24 @@ export function DaySpendingModal({
           )}
         </div>
 
-        <div className="p-3 border-t border-slate-100 shrink-0 bg-white">
+        <div className="p-3 border-t border-slate-100 shrink-0 bg-white grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => {
               onClose();
               onLogForDate(isoDate);
             }}
-            className="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            Log entry for this day
+            Log entry
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center justify-center h-9 px-3 text-xs font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] transition-colors cursor-pointer"
+          >
+            Confirm
           </button>
         </div>
       </div>

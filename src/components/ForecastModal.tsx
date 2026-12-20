@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Account, CurrencyCode, LedgerEntry, TimeBudget } from '../types/budget';
 import {
   computeBudgetProgress,
@@ -222,28 +222,18 @@ export function ForecastModal({
         />
 
         {/* Clean minimal text header */}
-        <div className="flex items-center justify-between gap-2 px-3.5 pt-2.5 pb-1 shrink-0">
-          <div className="min-w-0">
-            <h2
-              id="forecast-modal-title"
-              className="text-sm font-semibold text-slate-900 truncate"
-            >
-              Spend Forecast
-            </h2>
-            {budget && (
-              <p className="text-[10px] text-slate-500 truncate">
-                {budget.name} · {formatDateRangeShort(budget.startDate, budget.endDate)}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close forecast"
-            className="w-7 h-7 inline-flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors shrink-0 cursor-pointer"
+        <div className="px-3.5 pt-2.5 pb-1 shrink-0">
+          <h2
+            id="forecast-modal-title"
+            className="text-sm font-semibold text-slate-900 truncate"
           >
-            <X className="w-4 h-4" />
-          </button>
+            Spend Forecast
+          </h2>
+          {budget && (
+            <p className="text-[10px] text-slate-500 truncate">
+              {budget.name} · {formatDateRangeShort(budget.startDate, budget.endDate)}
+            </p>
+          )}
         </div>
 
         <div className="overflow-y-auto px-3.5 py-3 space-y-2.5">
@@ -448,6 +438,16 @@ export function ForecastModal({
               {lastSelectedIso ? ` · Last: ${formatShortDate(lastSelectedIso)}` : ''}
             </p>
           </div>
+        </div>
+
+        <div className="px-3.5 py-2.5 border-t border-slate-100 shrink-0 bg-white">
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full h-9 text-xs font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] rounded-lg transition-colors cursor-pointer"
+          >
+            Confirm
+          </button>
         </div>
       </div>
     </div>

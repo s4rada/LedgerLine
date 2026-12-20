@@ -372,8 +372,8 @@ export function LogEntryModal({
         />
 
         {/* 1. Core Top Bar: Spent | Received | New balance */}
-        <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-100 shrink-0">
-          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg flex-1">
+        <div className="px-3 py-2 border-b border-slate-100 shrink-0">
+          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg">
             {(
               [
                 { id: 'purchase', label: 'Spent' },
@@ -406,14 +406,6 @@ export function LogEntryModal({
                 ? 'Log Income'
                 : 'Set New Account Balance'}
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="w-7 h-7 inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
@@ -840,6 +832,16 @@ export function LogEntryModal({
               )}
             </div>
           )}
+
+          <div className="px-3 py-2 border-t border-slate-100 shrink-0 bg-white flex items-center justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full h-8 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 rounded-lg transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
         </form>
       </div>
     </div>

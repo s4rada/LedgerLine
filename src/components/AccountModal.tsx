@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Target, X } from 'lucide-react';
+import { Target } from 'lucide-react';
 import {
   ACCOUNT_PALETTE,
   ACCOUNT_TYPE_LABELS,
@@ -163,18 +163,10 @@ export function AccountModal({
           className="sm:hidden w-9 h-1 bg-slate-300 rounded-full mx-auto mt-2 shrink-0"
           aria-hidden="true"
         />
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 shrink-0">
+        <div className="px-4 py-2.5 border-b border-slate-100 shrink-0">
           <h2 id="account-modal-title" className="text-sm font-semibold text-slate-900">
             {editingAccount ? 'Edit Account' : 'Add Bank Account'}
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="p-1 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-4 space-y-3 overflow-y-auto">

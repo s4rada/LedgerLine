@@ -112,7 +112,7 @@ export function WeeklyAnalyticsPanel({
             />
             <ReferenceLine y={0} stroke="#94A3B8" strokeWidth={1} />
             <Tooltip
-              cursor={{ fill: '#F1F5F9' }}
+              cursor={{ fill: 'rgba(148, 163, 184, 0.15)' }}
               content={({ active, payload }) => {
                 if (!active || !payload?.length) return null;
                 const row = payload[0].payload as (typeof weeks)[number];
