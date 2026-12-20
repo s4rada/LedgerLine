@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Sparkles, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { Account, CurrencyCode, LedgerEntry, TimeBudget } from '../types/budget';
 import {
   computeBudgetProgress,
@@ -221,27 +221,26 @@ export function ForecastModal({
           aria-hidden="true"
         />
 
-        {/* Neon orange header */}
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-[#FF5500] border-b border-[#E64D00] shrink-0">
+        {/* Clean minimal text header */}
+        <div className="flex items-center justify-between gap-2 px-3.5 pt-2.5 pb-1 shrink-0">
           <div className="min-w-0">
             <h2
               id="forecast-modal-title"
-              className="text-sm font-bold text-white flex items-center gap-1.5 truncate"
+              className="text-sm font-semibold text-slate-900 truncate"
             >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
               Spend Forecast
             </h2>
-            <p className="text-[10px] text-white/85 truncate">
-              {budget
-                ? `${budget.name} · ${formatDateRangeShort(budget.startDate, budget.endDate)}`
-                : 'Tap the days you plan to spend'}
-            </p>
+            {budget && (
+              <p className="text-[10px] text-slate-500 truncate">
+                {budget.name} · {formatDateRangeShort(budget.startDate, budget.endDate)}
+              </p>
+            )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close forecast"
-            className="w-7 h-7 inline-flex items-center justify-center text-white/90 hover:text-white hover:bg-white/15 rounded-lg transition-colors shrink-0 cursor-pointer"
+            className="w-7 h-7 inline-flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -372,28 +371,28 @@ export function ForecastModal({
           </div>
 
           {/* Interactive multi-select calendar */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5">
+          <div className="ll-glass-orange rounded-xl p-2.5 text-white">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-1.5 min-w-0">
-                <CalendarDays className="w-3.5 h-3.5 text-[#FF5500] shrink-0" />
-                <span className="text-xs font-bold text-slate-900 truncate">{monthLabel}</span>
+                <CalendarDays className="w-3.5 h-3.5 text-white shrink-0" />
+                <span className="text-xs font-bold text-white truncate">{monthLabel}</span>
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => shiftMonth(-1)}
                   aria-label="Previous month"
-                  className="ll-press w-6.5 h-6.5 p-1 inline-flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-[#FF5500] cursor-pointer"
+                  className="ll-press w-6.5 h-6.5 p-1 inline-flex items-center justify-center rounded-lg bg-white/15 backdrop-blur-xs border border-white/30 text-white hover:bg-white/25 cursor-pointer"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <ChevronLeft className="w-3.5 h-3.5 text-white" />
                 </button>
                 <button
                   type="button"
                   onClick={() => shiftMonth(1)}
                   aria-label="Next month"
-                  className="ll-press w-6.5 h-6.5 p-1 inline-flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-[#FF5500] cursor-pointer"
+                  className="ll-press w-6.5 h-6.5 p-1 inline-flex items-center justify-center rounded-lg bg-white/15 backdrop-blur-xs border border-white/30 text-white hover:bg-white/25 cursor-pointer"
                 >
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-3.5 h-3.5 text-white" />
                 </button>
               </div>
             </div>
@@ -402,7 +401,7 @@ export function ForecastModal({
               {WEEKDAYS.map((wd) => (
                 <div
                   key={wd}
-                  className="text-center text-[9px] font-semibold uppercase tracking-wide text-slate-400 py-0.5 select-none"
+                  className="text-center text-[9px] font-semibold uppercase tracking-wide text-white/80 py-0.5 select-none"
                 >
                   {wd}
                 </div>
@@ -430,13 +429,13 @@ export function ForecastModal({
                     onClick={() => toggleDate(cell.iso)}
                     className={`ll-press h-8 rounded-lg font-mono text-[11px] tabular-nums flex items-center justify-center cursor-pointer ${
                       selected
-                        ? 'bg-[#FF5500] text-white font-bold shadow-xs'
+                        ? 'bg-white/30 border border-white/75 text-white font-bold shadow-xs backdrop-blur-xs'
                         : isToday
-                          ? 'bg-white border border-[#FF5500] text-[#FF5500] font-bold'
+                          ? 'bg-white/10 border border-white/60 text-white font-bold hover:bg-white/20'
                           : inBudgetWindow
-                            ? 'bg-[#FFF2EB]/80 text-[#C2410C] font-medium hover:bg-[#FFE6D8]'
-                            : 'bg-transparent text-slate-700 hover:bg-white'
-                    }`}
+                            ? 'bg-white/15 text-white font-medium hover:bg-white/25'
+                            : 'bg-transparent text-white/85 hover:bg-white/15 hover:text-white'
+                    } ${selected && isToday ? 'ring-1 ring-white/80' : ''}`}
                   >
                     {cell.day}
                   </button>
@@ -444,7 +443,7 @@ export function ForecastModal({
               })}
             </div>
 
-            <p className="mt-2 text-[10px] text-slate-500 text-center">
+            <p className="mt-2 text-[10px] text-white/85 text-center">
               Tap dates to toggle spending days
               {lastSelectedIso ? ` · Last: ${formatShortDate(lastSelectedIso)}` : ''}
             </p>

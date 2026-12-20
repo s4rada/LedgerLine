@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { AlertTriangle, CheckCircle2, LogOut, Moon, Sun, Trash2 } from 'lucide-react';
 import { CURRENCIES, type CurrencyCode } from '../types/budget';
 import type { ThemeMode } from '../lib/quickLog';
+import { PWAInstallButton } from './PWAInstallButton';
 
 const CURRENCY_LABELS: Record<CurrencyCode, string> = {
   USD: 'USD — US Dollar ($)',
@@ -173,6 +174,18 @@ export function SettingsPanel({
               Dashboard
             </button>
           </div>
+        </div>
+      </section>
+
+      <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-slate-900">Install App</h2>
+            <p className="text-[11px] text-slate-500">
+              Add Ledgerline to your iPhone, Android, or desktop Home Screen.
+            </p>
+          </div>
+          <PWAInstallButton variant="settings" />
         </div>
       </section>
 

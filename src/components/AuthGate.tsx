@@ -10,6 +10,7 @@ import {
 } from 'recharts';
 import { ArrowDownRight, ArrowUpRight, Loader2, ShieldCheck } from 'lucide-react';
 import { LedgerlineLogo } from './LedgerlineLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthGateProps {
   onSignIn: () => Promise<void>;
@@ -48,16 +49,20 @@ export function AuthGate({ onSignIn }: AuthGateProps) {
 
   return (
     <div className="min-h-screen bg-[#F6F7F9] flex flex-col">
-      <header className="w-full max-w-6xl mx-auto px-5 sm:px-6 py-4 flex items-center justify-between gap-6">
+      <div className="sticky top-0 z-30 h-[env(safe-area-inset-top)] w-full bg-[#FF5500] shrink-0" aria-hidden="true" />
+      <header className="w-full max-w-6xl mx-auto px-5 sm:px-6 py-4 flex items-center justify-between gap-4">
         <LedgerlineLogo strokePx={1.85} className="text-slate-900 text-lg shrink-0" />
-        <button
-          type="button"
-          onClick={handleClick}
-          disabled={submitting}
-          className="px-4 py-2 text-sm font-semibold text-slate-950 bg-[#FF5500] rounded-lg hover:bg-[#E64D00] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          {submitting ? 'Signing in...' : 'Sign in'}
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton variant="settings" />
+          <button
+            type="button"
+            onClick={handleClick}
+            disabled={submitting}
+            className="px-4 py-2 text-sm font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {submitting ? 'Signing in...' : 'Sign in'}
+          </button>
+        </div>
       </header>
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-5 sm:px-6 py-4 sm:py-6 lg:py-8 grid lg:grid-cols-12 gap-6 lg:gap-10 items-center">

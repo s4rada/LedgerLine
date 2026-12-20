@@ -47,10 +47,7 @@ export function applyThemeMode(mode: ThemeMode): void {
   root.dataset.theme = mode;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute(
-      'content',
-      mode === 'amoled' ? '#000000' : mode === 'dark' ? '#0F1115' : '#FFFFFF',
-    );
+    meta.setAttribute('content', '#FF5500');
   }
 }
 

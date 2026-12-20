@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#FF5500" />
+  <!-- Vertical dollar stem -->
+  <line
+    x1="256"
+    y1="104"
+    x2="256"
+    y2="408"
+    stroke="#FFFFFF"
+    stroke-width="36"
+    stroke-linecap="round"
+  />
+  <!-- Balanced geometric S curve -->
+  <path
+    d="M326 184
+       C326 149 296 132 256 132
+       C212 132 184 153 184 186
+       C184 222 214 238 258 249
+       C304 261 334 278 334 316
+       C334 354 301 378 256 378
+       C210 378 180 356 178 322"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="40"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

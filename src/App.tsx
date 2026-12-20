@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   ArrowDownRight,
@@ -75,6 +75,7 @@ import {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AccountsCarousel } from './components/AccountsCarousel';
 import { LedgerlineLogo } from './components/LedgerlineLogo';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
 const AuthGate = lazy(() =>
   import('./components/AuthGate').then((m) => ({ default: m.AuthGate })),
@@ -181,14 +182,18 @@ function BudgetWorkspace() {
   const [cachedSummary, setCachedSummary] = useState<CachedCoverSummary | null>(null);
   const [lastSavedToast, setLastSavedToast] = useState<LoggedEntryResult | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const pullBarRef = useRef<HTMLDivElement | null>(null);
-  const pullContentRef = useRef<HTMLDivElement | null>(null);
-  const pullHintRef = useRef<HTMLParagraphElement | null>(null);
-  const pullDownBarRef = useRef<HTMLDivElement | null>(null);
-  const pullDownContentRef = useRef<HTMLDivElement | null>(null);
-  const pullDownHintRef = useRef<HTMLParagraphElement | null>(null);
-  const expandedEnteredAtRef = useRef<number>(0);
-  const splitEnteredAtRef = useRef<number>(0);
+  const page1Ref = useRef<HTMLDivElement | null>(null);
+  const verticalTrackRef = useRef<HTMLDivElement | null>(null);
+  const homeMainRef = useRef<HTMLElement | null>(null);
+  const transitionLockUntilRef = useRef<number>(0);
+  const lastNonZeroScrollAtRef = useRef<number>(0);
+
+  const springPosRef = useRef<number>(0);
+  const springVelRef = useRef<number>(0);
+  const springTargetRef = useRef<number>(0);
+  const springRafRef = useRef<number | null>(null);
+  const isDraggingVerticalRef = useRef<boolean>(false);
+  const wasShowingViewportRef = useRef<boolean>(false);
 
   const anyModalOpen =
     accountModalOpen ||
@@ -199,244 +204,377 @@ function BudgetWorkspace() {
     forecastOpen ||
     selectedCalendarDate !== null;
 
-  const paintPullBar = (px: number, dragging: boolean) => {
-    const bar = pullBarRef.current;
-    const content = pullContentRef.current;
-    const hint = pullHintRef.current;
-    if (bar) {
-      bar.style.transition = dragging ? 'none' : 'height 200ms ease-out';
-      bar.style.height = `${px}px`;
-      bar.setAttribute('aria-hidden', px === 0 ? 'true' : 'false');
-    }
-    if (content) {
-      content.style.opacity = px > 14 ? String(Math.min(1, px / 60)) : '0';
-    }
-    if (hint) {
-      hint.textContent = px >= 95 ? 'Release for 3/4 cover' : 'Keep scrolling up for cover';
+  const getViewportHeight = () => {
+    const h = page1Ref.current?.clientHeight;
+    return h && h > 100 ? h : window.innerHeight;
+  };
+
+  const rubberBand = (offset: number, range: number) => {
+    if (offset === 0 || range <= 0) return 0;
+    const abs = Math.abs(offset);
+    const damped = (abs * range) / (abs + range);
+    return offset < 0 ? -damped : damped;
+  };
+
+  const paintTrack = (posPx: number, velPx: number) => {
+    const track = verticalTrackRef.current;
+    if (!track) return;
+    track.style.transition = 'none';
+    const stretch =
+      Math.abs(velPx) > 45 ? 1 + Math.min(0.022, Math.abs(velPx) / 130000) : 1;
+    track.style.transform =
+      stretch === 1
+        ? `translate3d(0, ${posPx}px, 0)`
+        : `translate3d(0, ${posPx}px, 0) scaleY(${stretch})`;
+  };
+
+  const stopSpring = () => {
+    if (springRafRef.current !== null) {
+      window.cancelAnimationFrame(springRafRef.current);
+      springRafRef.current = null;
     }
   };
 
-  const paintPullDownBar = (px: number, dragging: boolean) => {
-    const bar = pullDownBarRef.current;
-    const content = pullDownContentRef.current;
-    const hint = pullDownHintRef.current;
-    if (bar) {
-      bar.style.transition = dragging ? 'none' : 'height 200ms ease-out';
-      bar.style.height = `${px}px`;
-      bar.setAttribute('aria-hidden', px === 0 ? 'true' : 'false');
+  const launchSpring = (targetPx: number) => {
+    springTargetRef.current = targetPx;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      stopSpring();
+      springPosRef.current = targetPx;
+      springVelRef.current = 0;
+      paintTrack(targetPx, 0);
+      return;
     }
-    if (content) {
-      content.style.opacity = px > 12 ? String(Math.min(1, px / 52)) : '0';
-    }
-    if (hint) {
-      hint.textContent = px >= 84 ? 'Release for Home' : 'Scroll down for Home';
-    }
+    if (springRafRef.current !== null) return;
+
+    const STIFFNESS = 250;
+    const DAMPING = 20;
+    let lastTime = performance.now();
+
+    const tick = (now: number) => {
+      if (isDraggingVerticalRef.current) {
+        springRafRef.current = null;
+        return;
+      }
+
+      const rawDt = Math.min(0.032, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      // Two semi-implicit Euler sub-steps keep spring physics identical across 60Hz/120Hz displays
+      const subDt = rawDt / 2;
+      let pos = springPosRef.current;
+      let vel = springVelRef.current;
+      const target = springTargetRef.current;
+
+      for (let i = 0; i < 2; i += 1) {
+        const accel = -STIFFNESS * (pos - target) - DAMPING * vel;
+        vel += accel * subDt;
+        pos += vel * subDt;
+      }
+
+      springPosRef.current = pos;
+      springVelRef.current = vel;
+      paintTrack(pos, vel);
+
+      if (Math.abs(pos - target) < 0.35 && Math.abs(vel) < 4) {
+        springPosRef.current = target;
+        springVelRef.current = 0;
+        paintTrack(target, 0);
+        springRafRef.current = null;
+        return;
+      }
+
+      springRafRef.current = window.requestAnimationFrame(tick);
+    };
+
+    springRafRef.current = window.requestAnimationFrame(tick);
   };
 
   useEffect(() => {
-    if (homeMode === 'expanded') {
-      expandedEnteredAtRef.current = Date.now();
-    } else {
-      splitEnteredAtRef.current = Date.now();
-    }
-    paintPullBar(0, false);
-    paintPullDownBar(0, false);
-  }, [homeMode, activeTab, homePage]);
+    return () => stopSpring();
+  }, []);
 
-  useEffect(() => {
-    const canPullReturn =
-      activeTab === 'home' &&
-      homeMode === 'expanded' &&
-      homePage === 'main' &&
-      !dataLoading &&
-      !anyModalOpen;
+  const isHomeViewportVisible = activeTab === 'home' && (!dataLoading || cachedSummary !== null);
 
-    const canPullEnterHome =
-      activeTab === 'home' &&
-      homeMode === 'split' &&
-      homePage === 'main' &&
-      !anyModalOpen;
-
-    if (!canPullReturn && !canPullEnterHome) {
-      paintPullBar(0, false);
-      paintPullDownBar(0, false);
+  useLayoutEffect(() => {
+    if (!isHomeViewportVisible) {
+      wasShowingViewportRef.current = false;
+      stopSpring();
       return;
     }
 
-    const TOUCH_TRIGGER_UP = 95;
-    const TOUCH_TRIGGER_DOWN = 84;
-    const WHEEL_TRIGGER_PX = 260;
-    const MAX_VISUAL_PX = 112;
+    const h = getViewportHeight();
+    const target = homeMode === 'expanded' ? -h : 0;
+
+    if (!wasShowingViewportRef.current) {
+      wasShowingViewportRef.current = true;
+      stopSpring();
+      springPosRef.current = target;
+      springVelRef.current = 0;
+      paintTrack(target, 0);
+    } else {
+      transitionLockUntilRef.current = Date.now() + 420;
+      launchSpring(target);
+    }
+
+    if (homeMode === 'expanded') {
+      if (homeMainRef.current) {
+        homeMainRef.current.scrollTop = 0;
+      }
+    } else {
+      const timer = window.setTimeout(() => {
+        if (homeMainRef.current) {
+          homeMainRef.current.scrollTop = 0;
+        }
+      }, 480);
+      return () => window.clearTimeout(timer);
+    }
+  }, [homeMode, isHomeViewportVisible]);
+
+  useEffect(() => {
+    if (!isHomeViewportVisible || !page1Ref.current) return;
+    const observer = new ResizeObserver(() => {
+      if (isDraggingVerticalRef.current || springRafRef.current !== null) return;
+      const h = getViewportHeight();
+      const target = homeMode === 'expanded' ? -h : 0;
+      springPosRef.current = target;
+      springTargetRef.current = target;
+      paintTrack(target, 0);
+    });
+    observer.observe(page1Ref.current);
+    return () => observer.disconnect();
+  }, [isHomeViewportVisible, homeMode]);
+
+  useEffect(() => {
+    const isHomeMainActive =
+      isHomeViewportVisible && homePage === 'main' && !anyModalOpen;
+
+    if (!isHomeMainActive) return;
 
     let touchStartX = 0;
     let touchStartY = 0;
-    let trackingTouch = false;
-    let currentTouchOffset = 0;
+    let lastTouchY = 0;
+    let lastTouchTime = 0;
+    let instantVy = 0;
+    let dragStartPos = 0;
+    let touchAxis: 'horizontal' | 'vertical' | null = null;
+    let eligibleForVerticalDrag = false;
 
-    let wheelAccum = 0;
-    let wheelResetTimer: number | null = null;
+    let wheelIdleTimer: number | null = null;
+    let wheelGestureActive = false;
+    let lastWheelTime = 0;
+    let wheelVel = 0;
 
-    const resetPull = () => {
-      trackingTouch = false;
-      currentTouchOffset = 0;
-      wheelAccum = 0;
-      paintPullBar(0, false);
-      paintPullDownBar(0, false);
+    const resetTouch = () => {
+      touchAxis = null;
+      eligibleForVerticalDrag = false;
+      isDraggingVerticalRef.current = false;
     };
 
-    const triggerCoverReturn = () => {
-      if (wheelResetTimer !== null) {
-        window.clearTimeout(wheelResetTimer);
-        wheelResetTimer = null;
+    const triggerSwitch = (nextMode: HomeMode, initialVelPxPerSec = 0) => {
+      transitionLockUntilRef.current = Date.now() + 420;
+      const h = getViewportHeight();
+      const target = nextMode === 'expanded' ? -h : 0;
+      if (initialVelPxPerSec !== 0) {
+        springVelRef.current = initialVelPxPerSec;
       }
-      resetPull();
-      setHomeMode('split');
-      window.scrollTo({ top: 0, behavior: 'auto' });
+      if (nextMode === 'expanded' && homeMainRef.current) {
+        homeMainRef.current.scrollTop = 0;
+      }
+      launchSpring(target);
+      setHomeMode(nextMode);
     };
 
-    const triggerEnterHome = () => {
-      if (wheelResetTimer !== null) {
-        window.clearTimeout(wheelResetTimer);
-        wheelResetTimer = null;
+    const settleFromPosition = (velPxPerSec: number, isWheel: boolean) => {
+      const h = getViewportHeight();
+      const pos = springPosRef.current;
+      const clampedVel = Math.max(-3200, Math.min(3200, velPxPerSec));
+      springVelRef.current = clampedVel;
+
+      const minDist = isWheel ? 28 : h * 0.22;
+      const flickDist = isWheel ? 14 : 18;
+      const flickVel = isWheel ? 220 : 260;
+
+      if (homeMode === 'split') {
+        if (pos <= -minDist || (pos <= -flickDist && clampedVel <= -flickVel)) {
+          triggerSwitch('expanded', clampedVel);
+        } else {
+          launchSpring(0);
+        }
+      } else {
+        if (pos >= -h + minDist || (pos >= -h + flickDist && clampedVel >= flickVel)) {
+          triggerSwitch('split', clampedVel);
+        } else {
+          launchSpring(-h);
+        }
       }
-      resetPull();
-      setHomeMode('expanded');
-      window.scrollTo({ top: 0, behavior: 'auto' });
     };
 
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
-      if (canPullReturn) {
-        if (Date.now() - expandedEnteredAtRef.current < 450) return;
-        if (window.scrollY > 1) return;
-      } else if (canPullEnterHome) {
-        if (Date.now() - splitEnteredAtRef.current < 450) return;
-      }
       const target = e.target as HTMLElement | null;
       if (target?.closest('[role="dialog"]')) return;
-      if (canPullReturn && target?.closest('.overflow-x-auto')) return;
+
+      if (wheelIdleTimer !== null) {
+        window.clearTimeout(wheelIdleTimer);
+        wheelIdleTimer = null;
+      }
+      wheelGestureActive = false;
+
       touchStartX = e.touches[0].clientX;
       touchStartY = e.touches[0].clientY;
-      trackingTouch = true;
-      currentTouchOffset = 0;
+      lastTouchY = touchStartY;
+      lastTouchTime = performance.now();
+      instantVy = 0;
+      touchAxis = null;
+
+      if (homeMode === 'split') {
+        eligibleForVerticalDrag = true;
+      } else {
+        const mainEl = homeMainRef.current;
+        eligibleForVerticalDrag = !mainEl || mainEl.scrollTop <= 2;
+      }
+
+      if (eligibleForVerticalDrag) {
+        stopSpring();
+        springVelRef.current = 0;
+        dragStartPos = springPosRef.current;
+      }
     };
 
     const onTouchMove = (e: TouchEvent) => {
-      if (!trackingTouch || e.touches.length !== 1) return;
-      const dx = e.touches[0].clientX - touchStartX;
-      const dy = e.touches[0].clientY - touchStartY;
+      if (!eligibleForVerticalDrag || e.touches.length !== 1) return;
+      const now = performance.now();
+      const clientX = e.touches[0].clientX;
+      const clientY = e.touches[0].clientY;
+      const dx = clientX - touchStartX;
+      const dy = clientY - touchStartY;
 
-      if (canPullReturn) {
-        if (window.scrollY > 1) {
-          resetPull();
+      if (!touchAxis) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+        touchAxis = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+      }
+
+      if (touchAxis !== 'vertical') return;
+
+      const dt = Math.max(4, now - lastTouchTime);
+      const sampleVy = ((clientY - lastTouchY) / dt) * 1000;
+      instantVy = instantVy * 0.45 + sampleVy * 0.55;
+      lastTouchY = clientY;
+      lastTouchTime = now;
+
+      const h = getViewportHeight();
+
+      if (homeMode === 'expanded') {
+        const mainEl = homeMainRef.current;
+        if (mainEl && mainEl.scrollTop > 2 && !isDraggingVerticalRef.current) {
+          resetTouch();
           return;
         }
-        if (dy <= 0) {
-          currentTouchOffset = 0;
-          paintPullBar(0, false);
+        if (dy < 0 && !isDraggingVerticalRef.current && springPosRef.current <= -h + 1) {
+          eligibleForVerticalDrag = false;
           return;
-        }
-        if (Math.abs(dx) > Math.abs(dy) * 0.75 && dy < 24) {
-          resetPull();
-          return;
-        }
-        if (dy > 8) {
-          const damped = Math.min(MAX_VISUAL_PX, dy * 0.55);
-          currentTouchOffset = damped;
-          paintPullBar(damped, true);
-          if (e.cancelable) e.preventDefault();
-        }
-      } else if (canPullEnterHome) {
-        // User scrolls down by dragging upward (dy < 0)
-        if (dy >= 0) {
-          currentTouchOffset = 0;
-          paintPullDownBar(0, false);
-          return;
-        }
-        if (Math.abs(dx) > Math.abs(dy) * 0.75 && Math.abs(dy) < 24) {
-          resetPull();
-          return;
-        }
-        if (dy < -8) {
-          const damped = Math.min(MAX_VISUAL_PX, Math.abs(dy) * 0.55);
-          currentTouchOffset = damped;
-          paintPullDownBar(damped, true);
-          if (e.cancelable) e.preventDefault();
         }
       }
+
+      if (e.cancelable) e.preventDefault();
+      isDraggingVerticalRef.current = true;
+
+      const rawPos = dragStartPos + dy;
+      let nextPos = rawPos;
+      if (rawPos > 0) {
+        nextPos = rubberBand(rawPos, h * 0.36);
+      } else if (rawPos < -h) {
+        nextPos = -h + rubberBand(rawPos + h, h * 0.36);
+      }
+
+      springPosRef.current = nextPos;
+      paintTrack(nextPos, 0);
     };
 
     const onTouchEnd = () => {
-      if (!trackingTouch) return;
-      if (canPullReturn && currentTouchOffset >= TOUCH_TRIGGER_UP) {
-        triggerCoverReturn();
-      } else if (canPullEnterHome && currentTouchOffset >= TOUCH_TRIGGER_DOWN) {
-        triggerEnterHome();
-      } else {
-        resetPull();
+      if (!eligibleForVerticalDrag || touchAxis !== 'vertical' || !isDraggingVerticalRef.current) {
+        resetTouch();
+        return;
       }
+
+      isDraggingVerticalRef.current = false;
+      settleFromPosition(instantVy, false);
+      resetTouch();
     };
 
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey) return;
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[role="dialog"]')) return;
 
-      if (canPullReturn) {
-        if (Date.now() - expandedEnteredAtRef.current < 450) return;
-        if (window.scrollY > 1) {
-          if (wheelAccum > 0) resetPull();
-          return;
-        }
-        if (e.deltaY >= 0) {
-          if (wheelAccum > 0 && e.deltaY > 10) resetPull();
-          return;
-        }
-        wheelAccum = Math.min(WHEEL_TRIGGER_PX + 80, wheelAccum + Math.abs(e.deltaY));
-        const visual = Math.min(MAX_VISUAL_PX, (wheelAccum / WHEEL_TRIGGER_PX) * (TOUCH_TRIGGER_UP + 10));
-        paintPullBar(visual, true);
-        if (wheelResetTimer !== null) window.clearTimeout(wheelResetTimer);
-        if (wheelAccum >= WHEEL_TRIGGER_PX) {
-          triggerCoverReturn();
-          return;
-        }
-        wheelResetTimer = window.setTimeout(() => {
-          resetPull();
-        }, 280);
-      } else if (canPullEnterHome) {
-        if (Date.now() - splitEnteredAtRef.current < 450) return;
-        if (e.deltaY <= 0) {
-          if (wheelAccum > 0 && e.deltaY < -10) resetPull();
-          return;
-        }
-        wheelAccum = Math.min(WHEEL_TRIGGER_PX + 80, wheelAccum + Math.abs(e.deltaY));
-        const visual = Math.min(MAX_VISUAL_PX, (wheelAccum / WHEEL_TRIGGER_PX) * (TOUCH_TRIGGER_DOWN + 10));
-        paintPullDownBar(visual, true);
-        if (wheelResetTimer !== null) window.clearTimeout(wheelResetTimer);
-        if (wheelAccum >= WHEEL_TRIGGER_PX) {
-          triggerEnterHome();
-          return;
-        }
-        wheelResetTimer = window.setTimeout(() => {
-          resetPull();
-        }, 280);
+      const now = Date.now();
+      if (now < transitionLockUntilRef.current && !wheelGestureActive) {
+        e.preventDefault();
+        return;
       }
+
+      const h = getViewportHeight();
+      const mainEl = homeMainRef.current;
+      const atTop = !mainEl || mainEl.scrollTop <= 1;
+
+      if (homeMode === 'expanded' && !wheelGestureActive) {
+        if (!atTop || e.deltaY >= 0 || now - lastNonZeroScrollAtRef.current <= 140) {
+          return;
+        }
+      }
+
+      if (e.deltaY === 0) return;
+
+      e.preventDefault();
+      stopSpring();
+      wheelGestureActive = true;
+      isDraggingVerticalRef.current = true;
+
+      const perfNow = performance.now();
+      const dt = Math.max(8, perfNow - lastWheelTime);
+      const sampleVy = (-e.deltaY / dt) * 1000;
+      wheelVel = lastWheelTime > 0 ? wheelVel * 0.45 + sampleVy * 0.55 : sampleVy;
+      lastWheelTime = perfNow;
+
+      const rawNext = springPosRef.current - e.deltaY;
+      let nextPos = rawNext;
+      if (rawNext > 0) {
+        nextPos = rubberBand(rawNext, h * 0.32);
+      } else if (rawNext < -h) {
+        nextPos = -h + rubberBand(rawNext + h, h * 0.32);
+      }
+
+      springPosRef.current = nextPos;
+      paintTrack(nextPos, 0);
+
+      if (wheelIdleTimer !== null) window.clearTimeout(wheelIdleTimer);
+      wheelIdleTimer = window.setTimeout(() => {
+        wheelIdleTimer = null;
+        wheelGestureActive = false;
+        isDraggingVerticalRef.current = false;
+        lastWheelTime = 0;
+        settleFromPosition(wheelVel, true);
+        wheelVel = 0;
+      }, 115);
     };
 
     window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
     window.addEventListener('touchcancel', onTouchEnd, { passive: true });
-    window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('wheel', onWheel, { passive: false });
 
     return () => {
-      if (wheelResetTimer !== null) window.clearTimeout(wheelResetTimer);
+      if (wheelIdleTimer !== null) window.clearTimeout(wheelIdleTimer);
+      isDraggingVerticalRef.current = false;
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onTouchEnd);
       window.removeEventListener('wheel', onWheel);
     };
-  }, [activeTab, homeMode, homePage, dataLoading, anyModalOpen]);
+  }, [isHomeViewportVisible, homeMode, homePage, anyModalOpen]);
 
   useEffect(() => {
     return () => {
@@ -918,6 +1056,7 @@ function BudgetWorkspace() {
   if (!authReady) {
     return (
       <div className="min-h-screen bg-[#F6F7F9] flex items-center justify-center">
+        <div className="fixed top-0 inset-x-0 h-[env(safe-area-inset-top)] bg-[#FF5500]" aria-hidden="true" />
         <p className="text-sm text-slate-500">Loading Ledgerline...</p>
       </div>
     );
@@ -928,6 +1067,7 @@ function BudgetWorkspace() {
       <Suspense
         fallback={
           <div className="min-h-screen bg-[#F6F7F9] flex items-center justify-center">
+            <div className="fixed top-0 inset-x-0 h-[env(safe-area-inset-top)] bg-[#FF5500]" aria-hidden="true" />
             <p className="text-sm text-slate-500">Loading Ledgerline...</p>
           </div>
         }
@@ -956,9 +1096,8 @@ function BudgetWorkspace() {
   const weeklyScopeAccounts =
     selectedAccountId === 'all' ? includedAccounts : scopedAccounts;
 
-  const showInstantCover =
-    activeTab === 'home' && homeMode === 'split' && (!dataLoading || cachedSummary !== null);
-  const isHomeSplit = showInstantCover;
+  const showHomeViewport =
+    activeTab === 'home' && (!dataLoading || cachedSummary !== null);
   const coverCurrency = dataLoading && cachedSummary ? cachedSummary.currency : currency;
   const coverSummary = dataLoading && cachedSummary ? cachedSummary : summary;
   const coverIncludedCount =
@@ -986,7 +1125,7 @@ function BudgetWorkspace() {
   return (
     <div
       className={`bg-[#F6F7F9] flex ${
-        isHomeSplit ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'
+        showHomeViewport ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'
       }`}
     >
       {/* Desktop Sidebar */}
@@ -1091,28 +1230,31 @@ function BudgetWorkspace() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* HOME: Full-screen horizontal swipe pager (Left = Home, Swipe Right = Dedicated Calendar Screen) */}
-        {activeTab === 'home' && (!dataLoading || showInstantCover) ? (
+        {/* HOME: Full-screen horizontal swipe pager (Left = Cover/Home stack, Swipe Right = Dedicated Calendar Screen) */}
+        {showHomeViewport ? (
           <div
             ref={homePagerRef}
             onScroll={syncHomePager}
-            className={`flex overflow-x-auto snap-x snap-mandatory no-scrollbar w-full ${
-              isHomeSplit
-                ? 'h-[calc(100dvh-48px-env(safe-area-inset-bottom))] lg:h-[100dvh] overflow-y-hidden'
-                : 'flex-1 items-start'
-            }`}
+            className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar w-full h-[calc(100dvh-48px-env(safe-area-inset-bottom))] lg:h-[100dvh] overflow-y-hidden"
           >
-            {/* PAGE 1: Home (3/4+1/4 Split Cover OR Expanded Dashboard) */}
+            {/* PAGE 1: Two separate vertical displays (Top = Cover, Bottom = Home) */}
             <div
-              className={`snap-start shrink-0 w-full flex flex-col min-w-0 ${
-                isHomeSplit ? 'h-full overflow-hidden' : ''
-              }`}
+              ref={page1Ref}
+              className="snap-start shrink-0 w-full h-full overflow-hidden min-w-0 relative"
+              style={{
+                background: 'linear-gradient(to bottom, #FF5500 50%, #F6F7F9 50%)',
+              }}
             >
-              {isHomeSplit ? (
-                <div key="home-split" className="ll-view h-full w-full flex flex-col overflow-hidden">
+              <div
+                ref={verticalTrackRef}
+                className="w-full h-[200%] flex flex-col will-change-transform origin-center"
+              >
+                {/* DISPLAY 1: 3/4 Cover + 1/4 Budget/Total Card */}
+                <div className="h-1/2 w-full shrink-0 flex flex-col overflow-hidden touch-pan-x">
                   {/* TOP 3/4: Neon Orange Ledgerline Face */}
                   <div className="h-[75%] min-h-0 w-full bg-[#FF5500] relative flex flex-col overflow-hidden">
-                    <div className="flex items-center justify-end px-4 sm:px-6 pt-3 sm:pt-4 shrink-0">
+                    <div className="flex items-center justify-end gap-2 px-4 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pt-[calc(1rem+env(safe-area-inset-top))] shrink-0">
+                      <PWAInstallButton variant="cover" />
                       <button
                         type="button"
                         onClick={() => goToHomePage('calendar')}
@@ -1126,10 +1268,7 @@ function BudgetWorkspace() {
 
                     <button
                       type="button"
-                      onClick={() => {
-                        setHomeMode('expanded');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
+                      onClick={() => setHomeMode('expanded')}
                       className="flex-1 min-h-0 w-full overflow-hidden hover:bg-[#F55200]/40 active:bg-[#E64D00]/40 transition-colors flex flex-col items-start justify-end px-5 sm:px-10 pb-6 sm:pb-9 text-left cursor-pointer select-none"
                     >
                       <LedgerlineLogo
@@ -1457,86 +1596,60 @@ function BudgetWorkspace() {
                     )}
                   </section>
 
-                  {/* Ref-driven Pull / Scroll-Down Reveal Indicator into expanded Home */}
-                  <div
-                    ref={pullDownBarRef}
-                    aria-hidden="true"
-                    style={{ height: '0px' }}
-                    className="w-full bg-[#FF5500] overflow-hidden flex flex-col items-center justify-start px-4 shrink-0"
-                  >
-                    <div
-                      ref={pullDownContentRef}
-                      style={{ opacity: 0 }}
-                      className="pt-2.5 text-center select-none"
-                    >
-                      <p ref={pullDownHintRef} className="text-[11px] font-semibold text-white">
-                        Scroll down for Home
-                      </p>
-                    </div>
-                  </div>
                 </div>
-              ) : (
-                <>
-                  {/* Ref-driven Pull / Overscroll-Up Reveal Indicator (zero re-renders per frame) */}
-                  <div
-                    ref={pullBarRef}
-                    aria-hidden="true"
-                    style={{ height: '0px' }}
-                    className="w-full bg-[#FF5500] overflow-hidden flex flex-col items-center justify-end px-4 shrink-0"
-                  >
-                    <div
-                      ref={pullContentRef}
-                      style={{ opacity: 0 }}
-                      className="pb-2.5 text-center select-none"
-                    >
-                      <LedgerlineLogo strokePx={2} className="text-white text-lg sm:text-xl mx-auto" />
-                      <p ref={pullHintRef} className="mt-1 text-[11px] font-medium text-white/90">
-                        Keep scrolling up for cover
-                      </p>
-                    </div>
-                  </div>
 
+                {/* DISPLAY 2: Expanded Home Dashboard */}
+                <div className="h-1/2 w-full shrink-0 flex flex-col overflow-hidden bg-[#F6F7F9]">
                   {/* Expanded Home Neon Orange Header */}
-                  <header className="sticky top-0 z-30 h-11 sm:h-12 bg-[#FF5500] px-3 sm:px-6 flex items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <button
-                        type="button"
-                        onClick={handleBrandClick}
-                        title="Return to 3/4 Ledgerline cover"
-                        className="text-white hover:text-white/90 transition-colors shrink-0 cursor-pointer"
-                      >
-                        <LedgerlineLogo strokePx={1.85} className="text-[15px] sm:text-[17px]" />
-                      </button>
-                      <span className="hidden sm:inline text-white/50">/</span>
-                      <span className="hidden sm:inline text-[11px] font-medium text-white/90 truncate whitespace-nowrap">
-                        Home · {scopeLabel}
-                      </span>
-                    </div>
+                  <header className="bg-[#FF5500] pt-[env(safe-area-inset-top)] px-3 sm:px-6 shrink-0">
+                    <div className="h-11 sm:h-12 flex items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <button
+                          type="button"
+                          onClick={handleBrandClick}
+                          title="Return to 3/4 Ledgerline cover"
+                          className="text-white hover:text-white/90 transition-colors shrink-0 cursor-pointer"
+                        >
+                          <LedgerlineLogo strokePx={1.85} className="text-[15px] sm:text-[17px]" />
+                        </button>
+                        <span className="hidden sm:inline text-white/50">/</span>
+                        <span className="hidden sm:inline text-[11px] font-medium text-white/90 truncate whitespace-nowrap">
+                          Home · {scopeLabel}
+                        </span>
+                      </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => goToHomePage('calendar')}
-                        className="inline-flex items-center gap-1 px-2 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Calendar className="w-3 h-3" />
-                        <span className="hidden sm:inline">Calendar</span>
-                        <ChevronRight className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setHomeMode('split');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="hidden sm:inline-flex items-center px-2.5 h-7 text-[11px] font-semibold text-white bg-transparent border border-white/40 rounded-md hover:bg-white/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        Cover
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <PWAInstallButton variant="header" />
+                        <button
+                          type="button"
+                          onClick={() => goToHomePage('calendar')}
+                          className="inline-flex items-center gap-1 px-2 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <Calendar className="w-3 h-3" />
+                          <span className="hidden sm:inline">Calendar</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHomeMode('split')}
+                          className="hidden sm:inline-flex items-center px-2.5 h-7 text-[11px] font-semibold text-white bg-transparent border border-white/40 rounded-md hover:bg-white/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          Cover
+                        </button>
+                      </div>
                     </div>
                   </header>
 
-                  <main key="home-expanded" className="ll-view flex-1 w-full max-w-[1220px] mx-auto px-3 sm:px-6 pt-2.5 sm:pt-3.5 pb-[calc(58px+env(safe-area-inset-bottom))] lg:pb-5 space-y-3">
+                  <main
+                    ref={homeMainRef}
+                    onScroll={(e) => {
+                      if (e.currentTarget.scrollTop > 2) {
+                        lastNonZeroScrollAtRef.current = Date.now();
+                      }
+                    }}
+                    className="flex-1 min-h-0 overflow-y-auto overscroll-y-none w-full"
+                  >
+                    <div className="w-full max-w-[1220px] mx-auto px-3 sm:px-6 pt-2.5 sm:pt-3.5 pb-6 space-y-3">
                     {dataError && (
                       <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-800">
                         {dataError.toLowerCase().includes('quota exceeded')
@@ -1545,7 +1658,15 @@ function BudgetWorkspace() {
                       </div>
                     )}
 
-                    {accounts.length === 0 ? (
+                    {dataLoading && accounts.length === 0 ? (
+                      <div className="space-y-3 animate-pulse">
+                        <div className="h-24 bg-white border border-slate-200 rounded-xl" />
+                        <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                          <div className="h-44 bg-white border border-slate-200 rounded-xl" />
+                          <div className="h-44 bg-white border border-slate-200 rounded-xl" />
+                        </div>
+                      </div>
+                    ) : accounts.length === 0 ? (
                       <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10 text-center max-w-lg mx-auto mt-4">
                         <Wallet className="w-7 h-7 text-slate-400 mx-auto mb-3" />
                         <h1 className="text-lg font-semibold text-slate-900 mb-1.5">
@@ -1745,52 +1866,43 @@ function BudgetWorkspace() {
                         </Suspense>
                       </>
                     )}
+                    </div>
                   </main>
-                </>
-              )}
+                </div>
+              </div>
             </div>
 
             {/* PAGE 2 (Swipe Right from Home Screen): Dedicated Full-Screen Glassy Calendar */}
-            <div
-              className={`snap-start shrink-0 w-full flex flex-col calendar-glass-bg ${
-                isHomeSplit
-                  ? 'h-full overflow-y-auto'
-                  : 'min-h-[calc(100dvh-48px-env(safe-area-inset-bottom))] lg:min-h-[100dvh]'
-              }`}
-            >
-              <header className="sticky top-0 z-30 h-11 sm:h-12 bg-[#FF5500] px-3 sm:px-6 flex items-center justify-between gap-2.5 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
+            <div className="snap-start shrink-0 w-full flex flex-col calendar-glass-bg h-full overflow-y-auto">
+              <header className="sticky top-0 z-30 bg-[#FF5500] pt-[env(safe-area-inset-top)] px-3 sm:px-6 shrink-0">
+                <div className="h-11 sm:h-12 flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => goToHomePage('main')}
+                      className="inline-flex items-center gap-1 px-2 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      Home
+                    </button>
+                    <h1 className="font-display text-sm sm:text-base font-bold tracking-tight text-white truncate">
+                      Calendar
+                    </h1>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => goToHomePage('main')}
-                    className="inline-flex items-center gap-1 px-2 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    disabled={accounts.length === 0}
+                    onClick={() => openLogPurchase()}
+                    className="inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-slate-900 bg-white rounded-md hover:bg-slate-50 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    Home
+                    <Plus className="w-3.5 h-3.5" />
+                    Log
                   </button>
-                  <h1 className="font-display text-sm sm:text-base font-bold tracking-tight text-white truncate">
-                    Calendar
-                  </h1>
                 </div>
-
-                <button
-                  type="button"
-                  disabled={accounts.length === 0}
-                  onClick={() => openLogPurchase()}
-                  className="inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-slate-900 bg-white rounded-md hover:bg-slate-50 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Log
-                </button>
               </header>
 
-              <main
-                className={`flex-1 min-h-0 w-full flex flex-col px-2.5 sm:px-5 pt-2 sm:pt-2.5 gap-1.5 ${
-                  isHomeSplit
-                    ? 'pb-2 sm:pb-3'
-                    : 'pb-[calc(56px+env(safe-area-inset-bottom))] lg:pb-3'
-                }`}
-              >
+              <main className="flex-1 min-h-0 w-full flex flex-col px-2.5 sm:px-5 pt-2 sm:pt-2.5 pb-2 sm:pb-3 gap-1.5">
                 <p className="text-[11px] font-medium text-[#C2410C] truncate shrink-0 px-1">
                   {scopeLabel} · Tap any date to view spending or add a purchase
                 </p>
@@ -1810,41 +1922,44 @@ function BudgetWorkspace() {
         ) : (
           <>
             {/* Standard Neon Orange Ledgerline Header for other tabs */}
-            <header className="sticky top-0 z-30 h-11 sm:h-12 bg-[#FF5500] px-3 sm:px-6 flex items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <button
-                  type="button"
-                  onClick={handleBrandClick}
-                  title="Return to 3/4 Ledgerline cover"
-                  className="text-white hover:text-white/90 transition-colors shrink-0 cursor-pointer"
-                >
-                  <LedgerlineLogo strokePx={1.85} className="text-[15px] sm:text-[17px]" />
-                </button>
-                <span className="hidden sm:inline text-white/50">/</span>
-                <span className="hidden sm:inline text-[11px] font-medium text-white/90 truncate whitespace-nowrap capitalize">
-                  {activeTab}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {accounts.length > 0 && activeTab !== 'settings' && (
+            <header className="sticky top-0 z-30 bg-[#FF5500] pt-[env(safe-area-inset-top)] px-3 sm:px-6 shrink-0">
+              <div className="h-11 sm:h-12 flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 min-w-0">
                   <button
                     type="button"
-                    onClick={() => openLogPurchase()}
-                    className="inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-[#C2410C] bg-white rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    onClick={handleBrandClick}
+                    title="Return to 3/4 Ledgerline cover"
+                    className="text-white hover:text-white/90 transition-colors shrink-0 cursor-pointer"
+                  >
+                    <LedgerlineLogo strokePx={1.85} className="text-[15px] sm:text-[17px]" />
+                  </button>
+                  <span className="hidden sm:inline text-white/50">/</span>
+                  <span className="hidden sm:inline text-[11px] font-medium text-white/90 truncate whitespace-nowrap capitalize">
+                    {activeTab}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <PWAInstallButton variant="header" />
+                  {accounts.length > 0 && activeTab !== 'settings' && (
+                    <button
+                      type="button"
+                      onClick={() => openLogPurchase()}
+                      className="inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-[#C2410C] bg-white rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      Log
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={openAddAccount}
+                    className="hidden sm:inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
-                    Log
+                    Add account
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={openAddAccount}
-                  className="hidden sm:inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Plus className="w-3 h-3" />
-                  Add account
-                </button>
+                </div>
               </div>
             </header>
 
@@ -2289,6 +2404,7 @@ function BudgetWorkspace() {
           />
         </Suspense>
       )}
+      <OfflineIndicator />
     </div>
   );
 }
