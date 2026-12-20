@@ -8,12 +8,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowDownRight, ArrowUpRight, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Loader2, ShieldCheck, UserRound } from 'lucide-react';
 import { LedgerlineLogo } from './LedgerlineLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthGateProps {
   onSignIn: () => Promise<void>;
+  onGuestSignIn: () => Promise<void>;
 }
 
 const PREVIEW_SERIES = [
@@ -26,13 +27,13 @@ const PREVIEW_SERIES = [
   { label: 'Day 25', balance: 11590 },
 ];
 
-export function AuthGate({ onSignIn }: AuthGateProps) {
-  const [submitting, setSubmitting] = useState(false);
+export function AuthGate({ onSignIn, onGuestSignIn }: AuthGateProps) {
+  const [submitting, setSubmitting] = useState<'google' | 'guest' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const handleClick = async () => {
     setError(null);
-    setSubmitting(true);
+    setSubmitting('google');
     try {
       await onSignIn();
     } catch (err) {
@@ -43,13 +44,35 @@ export function AuthGate({ onSignIn }: AuthGateProps) {
           : msg,
       );
     } finally {
-      setSubmitting(false);
+      setSubmitting(null);
+    }
+  };
+
+  const handleGuestClick = async () => {
+    setError(null);
+    setSubmitting('guest');
+    try {
+      await onGuestSignIn();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Guest sign-in failed. Please try again.';
+      if (
+        msg.includes('operation-not-allowed') ||
+        msg.includes('admin-restricted-operation')
+      ) {
+        setError(
+          'Guest sign-in is disabled in Firebase Console. Enable Anonymous under Authentication → Sign-in method.',
+        );
+      } else {
+        setError(msg);
+      }
+    } finally {
+      setSubmitting(null);
     }
   };
 
   return (
     <div className="min-h-screen bg-[#F6F7F9] flex flex-col">
-      <div className="sticky top-0 z-30 h-[env(safe-area-inset-top)] w-full bg-[#FF5500] shrink-0" aria-hidden="true" />
+      <div className="sticky top-0 z-30 h-[env(safe-area-inset-top)] w-full bg-[#FF5500] shrink-0 ll-elastic-header" aria-hidden="true" />
       <header className="w-full max-w-6xl mx-auto px-5 sm:px-6 py-4 flex items-center justify-between gap-4">
         <LedgerlineLogo strokePx={1.85} className="text-slate-900 text-lg shrink-0" />
         <div className="flex items-center gap-2 shrink-0">
@@ -57,10 +80,10 @@ export function AuthGate({ onSignIn }: AuthGateProps) {
           <button
             type="button"
             onClick={handleClick}
-            disabled={submitting}
+            disabled={submitting !== null}
             className="px-4 py-2 text-sm font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {submitting ? 'Signing in...' : 'Sign in'}
+            {submitting !== null ? 'Signing in...' : 'Sign in'}
           </button>
         </div>
       </header>
@@ -81,44 +104,60 @@ export function AuthGate({ onSignIn }: AuthGateProps) {
             and see how far each account is up, down, or close to your spending or loss threshold.
           </p>
 
-          <button
-            type="button"
-            onClick={handleClick}
-            disabled={submitting}
-            className="inline-flex items-center justify-center gap-3 w-full sm:w-auto px-6 py-3 text-sm font-semibold text-slate-950 bg-[#FF5500] rounded-lg hover:bg-[#E64D00] disabled:opacity-60 transition-colors cursor-pointer"
-          >
-            {submitting ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="#EA4335"
-                  d="M12 5.04c1.66 0 3.16.57 4.33 1.7l3.25-3.25C17.61 1.66 15.05.5 12 .5 7.39.5 3.43 3.14 1.52 7l3.79 2.94C6.21 7.21 8.87 5.04 12 5.04z"
-                />
-                <path
-                  fill="#4285F4"
-                  d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.71 2.88c2.16-1.99 3.71-4.92 3.71-8.7z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.31 14.06A7.22 7.22 0 0 1 4.93 12c0-.72.13-1.41.38-2.06L1.52 7A11.49 11.49 0 0 0 .5 12c0 1.86.44 3.62 1.22 5.18l3.59-3.12z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 23.5c3.24 0 5.95-1.07 7.94-2.9l-3.71-2.88c-1.07.72-2.45 1.16-4.23 1.16-3.13 0-5.79-2.17-6.69-5.06l-3.59 3.12C3.63 20.86 7.59 23.5 12 23.5z"
-                />
-              </svg>
-            )}
-            <span>{submitting ? 'Connecting...' : 'Continue with Google'}</span>
-          </button>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleClick}
+              disabled={submitting !== null}
+              className="inline-flex items-center justify-center gap-3 px-6 py-3 text-sm font-semibold text-slate-950 bg-[#FF5500] rounded-lg hover:bg-[#E64D00] disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {submitting === 'google' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.04c1.66 0 3.16.57 4.33 1.7l3.25-3.25C17.61 1.66 15.05.5 12 .5 7.39.5 3.43 3.14 1.52 7l3.79 2.94C6.21 7.21 8.87 5.04 12 5.04z"
+                  />
+                  <path
+                    fill="#4285F4"
+                    d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.71 2.88c2.16-1.99 3.71-4.92 3.71-8.7z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.31 14.06A7.22 7.22 0 0 1 4.93 12c0-.72.13-1.41.38-2.06L1.52 7A11.49 11.49 0 0 0 .5 12c0 1.86.44 3.62 1.22 5.18l3.59-3.12z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23.5c3.24 0 5.95-1.07 7.94-2.9l-3.71-2.88c-1.07.72-2.45 1.16-4.23 1.16-3.13 0-5.79-2.17-6.69-5.06l-3.59 3.12C3.63 20.86 7.59 23.5 12 23.5z"
+                  />
+                </svg>
+              )}
+              <span>{submitting === 'google' ? 'Connecting...' : 'Continue with Google'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleGuestClick}
+              disabled={submitting !== null}
+              className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {submitting === 'guest' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <UserRound className="w-4 h-4 text-slate-600 shrink-0" />
+              )}
+              <span>{submitting === 'guest' ? 'Starting guest...' : 'Use as guest'}</span>
+            </button>
+          </div>
 
           {error && <p className="mt-3 text-xs text-red-700 font-medium">{error}</p>}
 
           <div className="mt-8 pt-6 border-t border-slate-200 flex items-start gap-2.5 text-xs text-slate-500">
             <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
             <span>
-              Private to your Google account. Your balances and entries are isolated under your
-              user profile.
+              Private to your account. Sign in with Google to sync across devices, or start
+              immediately as a guest.
             </span>
           </div>
         </section>

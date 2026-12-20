@@ -26,6 +26,8 @@ interface SettingsPanelProps {
   onChangeThemeMode: (mode: ThemeMode) => void;
   userDisplayName: string | null;
   userEmail: string | null;
+  isGuest: boolean;
+  onLinkGoogle: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onResetAllData: () => Promise<void>;
 }
@@ -39,6 +41,8 @@ export function SettingsPanel({
   onChangeThemeMode,
   userDisplayName,
   userEmail,
+  isGuest,
+  onLinkGoogle,
   onSignOut,
   onResetAllData,
 }: SettingsPanelProps) {
@@ -47,9 +51,25 @@ export function SettingsPanel({
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetDone, setResetDone] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
 
-  const expectedEmail = (userEmail ?? '').trim().toLowerCase();
-  const matchesEmail = expectedEmail.length > 0 && emailInput.trim().toLowerCase() === expectedEmail;
+  const expectedToken = isGuest ? 'reset' : (userEmail ?? '').trim().toLowerCase();
+  const displayConfirmToken = isGuest ? 'RESET' : (userEmail ?? '');
+  const matchesConfirm = expectedToken.length > 0 && emailInput.trim().toLowerCase() === expectedToken;
+
+  const handleLinkClick = async () => {
+    if (linking) return;
+    setLinking(true);
+    setLinkError(null);
+    try {
+      await onLinkGoogle();
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : 'Could not link Google account.');
+    } finally {
+      setLinking(false);
+    }
+  };
 
   const handleOpenConfirm = () => {
     setConfirmOpen(true);
@@ -67,7 +87,7 @@ export function SettingsPanel({
 
   const handleConfirmReset = async (e: FormEvent) => {
     e.preventDefault();
-    if (!matchesEmail || resetting) return;
+    if (!matchesConfirm || resetting) return;
     setResetting(true);
     setResetError(null);
     try {
@@ -189,28 +209,43 @@ export function SettingsPanel({
         </div>
       </section>
 
-      <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
+      <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-slate-900">Account</h2>
             <p className="text-xs text-slate-700 truncate">
-              {userDisplayName || 'Signed in with Google'}
+              {isGuest ? 'Guest session' : userDisplayName || 'Signed in with Google'}
             </p>
-            {userEmail && <p className="text-[11px] text-slate-500 truncate">{userEmail}</p>}
+            <p className="text-[11px] text-slate-500 truncate">
+              {isGuest ? 'Link Google to keep your data across devices' : userEmail}
+            </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void onSignOut()}
-            className="inline-flex items-center justify-center gap-1.5 px-3 h-8 text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Sign out
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isGuest && (
+              <button
+                type="button"
+                disabled={linking}
+                onClick={() => void handleLinkClick()}
+                className="inline-flex items-center justify-center px-3 h-8 text-xs font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                {linking ? 'Linking...' : 'Link Google'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void onSignOut()}
+              className="inline-flex items-center justify-center gap-1.5 px-3 h-8 text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign out
+            </button>
+          </div>
         </div>
+        {linkError && <p className="text-[11px] font-medium text-red-700">{linkError}</p>}
       </section>
 
-      {/* Danger Zone: Reset All Data with Email Confirmation */}
+      {/* Danger Zone: Reset All Data with Email/Token Confirmation */}
       <section className="bg-white border border-red-200 rounded-xl p-3.5 sm:p-4 space-y-2.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="min-w-0">
@@ -223,7 +258,7 @@ export function SettingsPanel({
           {!confirmOpen && (
             <button
               type="button"
-              disabled={!expectedEmail}
+              disabled={!expectedToken}
               onClick={handleOpenConfirm}
               className="inline-flex items-center justify-center gap-1.5 px-3 h-8 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -248,8 +283,8 @@ export function SettingsPanel({
             <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-lg px-2.5 py-2">
               <AlertTriangle className="w-3.5 h-3.5 text-red-700 shrink-0 mt-0.5" />
               <p className="text-[11px] text-red-800 leading-snug">
-                Type <span className="font-mono font-semibold break-all">{userEmail}</span> to
-                confirm wiping all of your data.
+                Type <span className="font-mono font-semibold break-all">{displayConfirmToken}</span>{' '}
+                to confirm wiping all of your data.
               </p>
             </div>
 
@@ -258,14 +293,14 @@ export function SettingsPanel({
                 htmlFor="reset-email-confirm"
                 className="block text-[11px] font-medium text-slate-700 mb-1"
               >
-                Confirm your email
+                {isGuest ? 'Type RESET to confirm' : 'Confirm your email'}
               </label>
               <input
                 id="reset-email-confirm"
-                type="email"
+                type={isGuest ? 'text' : 'email'}
                 autoComplete="off"
                 autoFocus
-                placeholder={userEmail ?? 'Enter your email'}
+                placeholder={isGuest ? 'RESET' : userEmail ?? 'Enter your email'}
                 value={emailInput}
                 onChange={(e) => {
                   setEmailInput(e.target.value);
@@ -288,7 +323,7 @@ export function SettingsPanel({
               </button>
               <button
                 type="submit"
-                disabled={!matchesEmail || resetting}
+                disabled={!matchesConfirm || resetting}
                 className="inline-flex items-center gap-1 px-3 h-8 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 disabled:bg-red-300 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3 h-3" />

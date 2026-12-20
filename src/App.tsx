@@ -1,5 +1,12 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  linkWithPopup,
+  onAuthStateChanged,
+  signInAnonymously,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -875,6 +882,23 @@ function BudgetWorkspace() {
     await signInWithPopup(auth, googleProvider);
   };
 
+  const handleGuestSignIn = async () => {
+    await signInAnonymously(auth);
+  };
+
+  const handleLinkGoogle = async () => {
+    if (!auth.currentUser) return;
+    try {
+      await linkWithPopup(auth.currentUser, googleProvider);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('credential-already-in-use')) {
+        throw new Error('That Google account already has saved data. Sign out and sign in with Google directly.');
+      }
+      throw err;
+    }
+  };
+
   const handleSignOut = async () => {
     if (uid) clearSummaryCache(uid);
     await signOut(auth);
@@ -1072,7 +1096,7 @@ function BudgetWorkspace() {
           </div>
         }
       >
-        <AuthGate onSignIn={handleSignIn} />
+        <AuthGate onSignIn={handleSignIn} onGuestSignIn={handleGuestSignIn} />
       </Suspense>
     );
   }
@@ -1128,6 +1152,10 @@ function BudgetWorkspace() {
         showHomeViewport ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'
       }`}
     >
+      <div
+        className="fixed top-0 inset-x-0 z-40 h-[max(env(safe-area-inset-top),4px)] bg-[#FF5500] pointer-events-none"
+        aria-hidden="true"
+      />
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex flex-col w-52 shrink-0 bg-white border-r border-slate-200 sticky top-0 h-[100dvh]">
         {/* Neon orange Ledgerline brand header — clicking toggles 2/3 split vs expanded */}
@@ -1873,8 +1901,8 @@ function BudgetWorkspace() {
             </div>
 
             {/* PAGE 2 (Swipe Right from Home Screen): Dedicated Full-Screen Glassy Calendar */}
-            <div className="snap-start shrink-0 w-full flex flex-col calendar-glass-bg h-full overflow-y-auto">
-              <header className="sticky top-0 z-30 bg-[#FF5500] pt-[env(safe-area-inset-top)] px-3 sm:px-6 shrink-0">
+            <div className="snap-start shrink-0 w-full flex flex-col ll-top-orange-bg h-full overflow-y-auto">
+              <header className="sticky top-0 z-30 bg-[#FF5500] pt-[env(safe-area-inset-top)] px-3 sm:px-6 shrink-0 ll-elastic-header">
                 <div className="h-11 sm:h-12 flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2 min-w-0">
                     <button
@@ -1902,7 +1930,7 @@ function BudgetWorkspace() {
                 </div>
               </header>
 
-              <main className="flex-1 min-h-0 w-full flex flex-col px-2.5 sm:px-5 pt-2 sm:pt-2.5 pb-2 sm:pb-3 gap-1.5">
+              <main className="calendar-glass-bg flex-1 shrink-0 w-full flex flex-col px-2.5 sm:px-5 pt-2 sm:pt-2.5 pb-2 sm:pb-3 gap-1.5">
                 <p className="text-[11px] font-medium text-[#C2410C] truncate shrink-0 px-1">
                   {scopeLabel} · Tap any date to view spending or add a purchase
                 </p>
@@ -1922,7 +1950,7 @@ function BudgetWorkspace() {
         ) : (
           <>
             {/* Standard Neon Orange Ledgerline Header for other tabs */}
-            <header className="sticky top-0 z-30 bg-[#FF5500] pt-[env(safe-area-inset-top)] px-3 sm:px-6 shrink-0">
+            <header className="sticky top-0 z-30 bg-[#FF5500] pt-[env(safe-area-inset-top)] px-3 sm:px-6 shrink-0 ll-elastic-header">
               <div className="h-11 sm:h-12 flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2 min-w-0">
                   <button
@@ -1997,6 +2025,8 @@ function BudgetWorkspace() {
                     onChangeThemeMode={handleThemeModeChange}
                     userDisplayName={user.displayName}
                     userEmail={user.email}
+                    isGuest={user.isAnonymous}
+                    onLinkGoogle={handleLinkGoogle}
                     onSignOut={handleSignOut}
                     onResetAllData={handleResetAllData}
                   />
