@@ -1,0 +1,807 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  type Unsubscribe,
+  onSnapshot,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from './firebase';
+import { roundMoney, todayIsoDate } from './format';
+import {
+  VALIDATION_LIMITS,
+  type Account,
+  type AccountType,
+  type BudgetStatus,
+  type CurrencyCode,
+  type EntryKind,
+  type LedgerEntry,
+  type ThresholdMode,
+  type TimeBudget,
+  type UserPreferences,
+} from '../types/budget';
+
+export function makeId(prefix: string): string {
+  const random =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 16)
+      : Math.random().toString(36).slice(2, 12);
+  return `${prefix}_${Date.now().toString(36)}_${random}`;
+}
+
+export async function ensureUserPreferences(uid: string): Promise<UserPreferences> {
+  const path = `users/${uid}`;
+  const ref = doc(db, 'users', uid);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      return snap.data() as UserPreferences;
+    }
+    const payload = {
+      userId: uid,
+      currency: 'USD' as CurrencyCode,
+      seededDemo: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(ref, payload);
+    const created = await getDoc(ref);
+    return created.data() as UserPreferences;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateUserCurrency(uid: string, currency: CurrencyCode): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      currency,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function subscribeAccounts(
+  uid: string,
+  onData: (accounts: Account[]) => void,
+  onError: (err: Error) => void,
+): Unsubscribe {
+  const path = `users/${uid}/accounts`;
+  const q = query(collection(db, path), where('userId', '==', uid), limit(50));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: Account[] = snapshot.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<Account, 'id'>),
+      }));
+      items.sort((a, b) => a.name.localeCompare(b.name));
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+}
+
+export function subscribeEntries(
+  uid: string,
+  onData: (entries: LedgerEntry[]) => void,
+  onError: (err: Error) => void,
+): Unsubscribe {
+  const path = `users/${uid}/entries`;
+  const q = query(collection(db, path), where('userId', '==', uid), limit(500));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: LedgerEntry[] = snapshot.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<LedgerEntry, 'id'>),
+      }));
+      items.sort((a, b) => {
+        const dateCmp = b.entryDate.localeCompare(a.entryDate);
+        if (dateCmp !== 0) return dateCmp;
+        const tA = a.createdAt?.toMillis?.() ?? 0;
+        const tB = b.createdAt?.toMillis?.() ?? 0;
+        return tB - tA;
+      });
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+}
+
+export interface CreateAccountInput {
+  name: string;
+  institution: string;
+  type: AccountType;
+  startingBalance: number;
+  thresholdPercent: number;
+  thresholdMode: ThresholdMode;
+  goalTarget?: number | null;
+  color: string;
+  includeInTotal?: boolean;
+}
+
+function sanitizeNumber(value: number, min: number, max: number, label: string): number {
+  if (!Number.isFinite(value)) throw new Error(`${label} must be a valid number.`);
+  if (value < min || value > max) {
+    throw new Error(`${label} must be between ${min} and ${max}.`);
+  }
+  return roundMoney(value);
+}
+
+function sanitizeOptionalGoal(goalTarget?: number | null): number | null {
+  if (goalTarget === undefined || goalTarget === null || goalTarget === 0) return null;
+  return sanitizeNumber(goalTarget, 0, VALIDATION_LIMITS.MAX_AMOUNT, 'Goal target');
+}
+
+export async function createAccount(uid: string, input: CreateAccountInput): Promise<string> {
+  const name = input.name.trim().slice(0, VALIDATION_LIMITS.NAME_MAX);
+  if (name.length < VALIDATION_LIMITS.NAME_MIN) throw new Error('Account name is required.');
+  const institution = input.institution.trim().slice(0, VALIDATION_LIMITS.INSTITUTION_MAX);
+  const startingBalance = sanitizeNumber(
+    input.startingBalance,
+    VALIDATION_LIMITS.MIN_AMOUNT,
+    VALIDATION_LIMITS.MAX_AMOUNT,
+    'Starting balance',
+  );
+  const thresholdPercent = sanitizeNumber(
+    input.thresholdPercent,
+    VALIDATION_LIMITS.MIN_THRESHOLD,
+    VALIDATION_LIMITS.MAX_THRESHOLD,
+    'Threshold percentage',
+  );
+  const goalTarget = sanitizeOptionalGoal(input.goalTarget);
+  const color = VALIDATION_LIMITS.COLOR_PATTERN.test(input.color) ? input.color : '#0F172A';
+  const accountId = makeId('acc');
+  const path = `users/${uid}/accounts/${accountId}`;
+
+  try {
+    await setDoc(doc(db, 'users', uid, 'accounts', accountId), {
+      userId: uid,
+      name,
+      institution,
+      type: input.type,
+      startingBalance,
+      currentBalance: startingBalance,
+      thresholdPercent,
+      thresholdMode: input.thresholdMode,
+      goalTarget,
+      color,
+      includeInTotal: input.includeInTotal !== false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return accountId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export interface UpdateAccountInput {
+  name: string;
+  institution: string;
+  type: AccountType;
+  startingBalance: number;
+  thresholdPercent: number;
+  thresholdMode: ThresholdMode;
+  goalTarget?: number | null;
+  color: string;
+  includeInTotal?: boolean;
+  resetCurrentToStarting?: boolean;
+}
+
+export async function updateAccount(
+  uid: string,
+  accountId: string,
+  input: UpdateAccountInput,
+): Promise<void> {
+  const name = input.name.trim().slice(0, VALIDATION_LIMITS.NAME_MAX);
+  if (name.length < VALIDATION_LIMITS.NAME_MIN) throw new Error('Account name is required.');
+  const institution = input.institution.trim().slice(0, VALIDATION_LIMITS.INSTITUTION_MAX);
+  const startingBalance = sanitizeNumber(
+    input.startingBalance,
+    VALIDATION_LIMITS.MIN_AMOUNT,
+    VALIDATION_LIMITS.MAX_AMOUNT,
+    'Starting balance',
+  );
+  const thresholdPercent = sanitizeNumber(
+    input.thresholdPercent,
+    VALIDATION_LIMITS.MIN_THRESHOLD,
+    VALIDATION_LIMITS.MAX_THRESHOLD,
+    'Threshold percentage',
+  );
+  const goalTarget = sanitizeOptionalGoal(input.goalTarget);
+  const color = VALIDATION_LIMITS.COLOR_PATTERN.test(input.color) ? input.color : '#0F172A';
+  const path = `users/${uid}/accounts/${accountId}`;
+
+  try {
+    const updateData: Record<string, unknown> = {
+      name,
+      institution,
+      type: input.type,
+      startingBalance,
+      thresholdPercent,
+      thresholdMode: input.thresholdMode,
+      goalTarget,
+      color,
+      includeInTotal: input.includeInTotal !== false,
+      updatedAt: serverTimestamp(),
+    };
+    if (input.resetCurrentToStarting) {
+      updateData.currentBalance = startingBalance;
+    }
+    await updateDoc(doc(db, 'users', uid, 'accounts', accountId), updateData);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function toggleAccountIncludeInTotal(
+  uid: string,
+  accountId: string,
+  includeInTotal: boolean,
+): Promise<void> {
+  const path = `users/${uid}/accounts/${accountId}`;
+  try {
+    await updateDoc(doc(db, 'users', uid, 'accounts', accountId), {
+      includeInTotal,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAccountWithEntries(uid: string, accountId: string): Promise<void> {
+  const path = `users/${uid}/accounts/${accountId}`;
+  try {
+    const entriesRef = collection(db, 'users', uid, 'entries');
+    const q = query(
+      entriesRef,
+      where('userId', '==', uid),
+      where('accountId', '==', accountId),
+      limit(500),
+    );
+    const snap = await getDocs(q);
+    const batch = writeBatch(db);
+    for (const d of snap.docs) {
+      batch.delete(d.ref);
+    }
+    batch.delete(doc(db, 'users', uid, 'accounts', accountId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export interface LogEntryInput {
+  accountId: string;
+  kind: 'purchase' | 'income';
+  amount: number; // positive input amount; signed inside this helper
+  category: string;
+  note: string;
+  entryDate: string;
+}
+
+export interface LoggedEntryResult {
+  id: string;
+  accountId: string;
+  kind: 'purchase' | 'income';
+  amount: number; // signed delta
+  category: string;
+  note: string;
+  entryDate: string;
+}
+
+export async function logEntry(uid: string, input: LogEntryInput): Promise<LoggedEntryResult> {
+  const positiveAmount = sanitizeNumber(input.amount, 0.01, VALIDATION_LIMITS.MAX_AMOUNT, 'Amount');
+  const signedDelta = input.kind === 'purchase' ? -positiveAmount : positiveAmount;
+  const category = input.category.trim().slice(0, VALIDATION_LIMITS.CATEGORY_MAX) || 'Other';
+  const note = input.note.trim().slice(0, VALIDATION_LIMITS.NOTE_MAX);
+  const entryDate = VALIDATION_LIMITS.ISO_DATE_PATTERN.test(input.entryDate)
+    ? input.entryDate
+    : todayIsoDate();
+
+  const entryId = makeId('ent');
+  const accountRef = doc(db, 'users', uid, 'accounts', input.accountId);
+  const entryRef = doc(db, 'users', uid, 'entries', entryId);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const accSnap = await tx.get(accountRef);
+      if (!accSnap.exists()) {
+        throw new Error('Selected account no longer exists.');
+      }
+      const accData = accSnap.data() as Omit<Account, 'id'>;
+      const previousBalance = roundMoney(accData.currentBalance);
+      const resultingBalance = sanitizeNumber(
+        previousBalance + signedDelta,
+        VALIDATION_LIMITS.MIN_AMOUNT,
+        VALIDATION_LIMITS.MAX_AMOUNT,
+        'Resulting balance',
+      );
+      tx.update(accountRef, {
+        currentBalance: resultingBalance,
+        includeInTotal: accData.includeInTotal !== false,
+        updatedAt: serverTimestamp(),
+      });
+      tx.set(entryRef, {
+        userId: uid,
+        accountId: input.accountId,
+        kind: input.kind as EntryKind,
+        amount: signedDelta,
+        previousBalance,
+        resultingBalance,
+        category,
+        note,
+        entryDate,
+        createdAt: serverTimestamp(),
+      });
+    });
+    return {
+      id: entryId,
+      accountId: input.accountId,
+      kind: input.kind,
+      amount: signedDelta,
+      category,
+      note,
+      entryDate,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/entries/${entryId}`);
+  }
+}
+
+export interface SetBalanceDirectInput {
+  accountId: string;
+  newBalance: number;
+  note: string;
+  entryDate: string;
+}
+
+export async function setAccountBalanceDirect(
+  uid: string,
+  input: SetBalanceDirectInput,
+): Promise<boolean> {
+  const newBalance = sanitizeNumber(
+    input.newBalance,
+    VALIDATION_LIMITS.MIN_AMOUNT,
+    VALIDATION_LIMITS.MAX_AMOUNT,
+    'New balance',
+  );
+  const note = input.note.trim().slice(0, VALIDATION_LIMITS.NOTE_MAX) || 'Direct balance update';
+  const entryDate = VALIDATION_LIMITS.ISO_DATE_PATTERN.test(input.entryDate)
+    ? input.entryDate
+    : todayIsoDate();
+
+  const entryId = makeId('adj');
+  const accountRef = doc(db, 'users', uid, 'accounts', input.accountId);
+  const entryRef = doc(db, 'users', uid, 'entries', entryId);
+
+  let changed = false;
+  try {
+    await runTransaction(db, async (tx) => {
+      const accSnap = await tx.get(accountRef);
+      if (!accSnap.exists()) {
+        throw new Error('Account no longer exists.');
+      }
+      const accData = accSnap.data() as Omit<Account, 'id'>;
+      const previousBalance = roundMoney(accData.currentBalance);
+      const delta = roundMoney(newBalance - previousBalance);
+      if (Math.abs(delta) < 0.005) {
+        return;
+      }
+      changed = true;
+      tx.update(accountRef, {
+        currentBalance: newBalance,
+        includeInTotal: accData.includeInTotal !== false,
+        updatedAt: serverTimestamp(),
+      });
+      tx.set(entryRef, {
+        userId: uid,
+        accountId: input.accountId,
+        kind: 'adjustment' as EntryKind,
+        amount: delta,
+        previousBalance,
+        resultingBalance: newBalance,
+        category: 'Balance Update',
+        note,
+        entryDate,
+        createdAt: serverTimestamp(),
+      });
+    });
+    return changed;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/accounts/${input.accountId}`);
+  }
+}
+
+export async function deleteEntryAndRevertBalance(
+  uid: string,
+  entry: LedgerEntry,
+): Promise<void> {
+  const accountRef = doc(db, 'users', uid, 'accounts', entry.accountId);
+  const entryRef = doc(db, 'users', uid, 'entries', entry.id);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const accSnap = await tx.get(accountRef);
+      if (accSnap.exists()) {
+        const accData = accSnap.data() as Omit<Account, 'id'>;
+        const reverted = sanitizeNumber(
+          roundMoney(accData.currentBalance - entry.amount),
+          VALIDATION_LIMITS.MIN_AMOUNT,
+          VALIDATION_LIMITS.MAX_AMOUNT,
+          'Reverted balance',
+        );
+        tx.update(accountRef, {
+          currentBalance: reverted,
+          includeInTotal: accData.includeInTotal !== false,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      tx.delete(entryRef);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}/entries/${entry.id}`);
+  }
+}
+
+function isoDaysAgo(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+// Explicit user-triggered sample seeding (9 documents total, strictly <= 10 docs)
+export async function seedSampleBudgetData(uid: string): Promise<void> {
+  const userRef = doc(db, 'users', uid);
+  const acc1 = makeId('acc');
+  const acc2 = makeId('acc');
+  const acc3 = makeId('acc');
+
+  const batch = writeBatch(db);
+
+  batch.update(userRef, {
+    seededDemo: true,
+    updatedAt: serverTimestamp(),
+  });
+
+  // 3 accounts
+  batch.set(doc(db, 'users', uid, 'accounts', acc1), {
+    userId: uid,
+    name: 'Everyday Checking',
+    institution: 'Chase',
+    type: 'checking',
+    startingBalance: 4500,
+    currentBalance: 3824.5,
+    thresholdPercent: 20,
+    thresholdMode: 'spend',
+    color: '#0F172A',
+    includeInTotal: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(doc(db, 'users', uid, 'accounts', acc2), {
+    userId: uid,
+    name: 'High-Yield Savings',
+    institution: 'Ally Bank',
+    type: 'savings',
+    startingBalance: 12000,
+    currentBalance: 12650,
+    goalTarget: 15000,
+    thresholdPercent: 10,
+    thresholdMode: 'loss',
+    color: '#15803D',
+    includeInTotal: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(doc(db, 'users', uid, 'accounts', acc3), {
+    userId: uid,
+    name: 'Trading Reserve',
+    institution: 'Fidelity',
+    type: 'investment',
+    startingBalance: 8000,
+    currentBalance: 7340,
+    thresholdPercent: 10,
+    thresholdMode: 'loss',
+    color: '#1D4ED8',
+    includeInTotal: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  // 6 entries (total 9 doc writes <= 10 limit)
+  const sampleEntries: Array<{
+    accountId: string;
+    kind: EntryKind;
+    amount: number;
+    prev: number;
+    next: number;
+    category: string;
+    note: string;
+    daysAgo: number;
+  }> = [
+    {
+      accountId: acc1,
+      kind: 'purchase',
+      amount: -184.5,
+      prev: 4500,
+      next: 4315.5,
+      category: 'Groceries',
+      note: 'Whole Foods weekly run',
+      daysAgo: 12,
+    },
+    {
+      accountId: acc1,
+      kind: 'purchase',
+      amount: -320,
+      prev: 4315.5,
+      next: 3995.5,
+      category: 'Bills & Utilities',
+      note: 'Electric and fiber internet',
+      daysAgo: 9,
+    },
+    {
+      accountId: acc1,
+      kind: 'purchase',
+      amount: -171,
+      prev: 3995.5,
+      next: 3824.5,
+      category: 'Dining',
+      note: 'Dinner & coffee shop week',
+      daysAgo: 4,
+    },
+    {
+      accountId: acc2,
+      kind: 'income',
+      amount: 650,
+      prev: 12000,
+      next: 12650,
+      category: 'Salary',
+      note: 'Automated savings transfer',
+      daysAgo: 7,
+    },
+    {
+      accountId: acc3,
+      kind: 'adjustment',
+      amount: -410,
+      prev: 8000,
+      next: 7590,
+      category: 'Balance Update',
+      note: 'Market close balance sync',
+      daysAgo: 6,
+    },
+    {
+      accountId: acc3,
+      kind: 'adjustment',
+      amount: -250,
+      prev: 7590,
+      next: 7340,
+      category: 'Balance Update',
+      note: 'End-of-week manual balance update',
+      daysAgo: 1,
+    },
+  ];
+
+  for (const e of sampleEntries) {
+    const id = makeId('ent');
+    batch.set(doc(db, 'users', uid, 'entries', id), {
+      userId: uid,
+      accountId: e.accountId,
+      kind: e.kind,
+      amount: e.amount,
+      previousBalance: e.prev,
+      resultingBalance: e.next,
+      category: e.category,
+      note: e.note,
+      entryDate: isoDaysAgo(e.daysAgo),
+      createdAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
+  }
+}
+
+export function subscribeBudgets(
+  uid: string,
+  onData: (budgets: TimeBudget[]) => void,
+  onError: (err: Error) => void,
+): Unsubscribe {
+  const path = `users/${uid}/budgets`;
+  const q = query(collection(db, path), where('userId', '==', uid), limit(100));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: TimeBudget[] = snapshot.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<TimeBudget, 'id'>),
+      }));
+      items.sort((a, b) => {
+        const endCmp = b.endDate.localeCompare(a.endDate);
+        if (endCmp !== 0) return endCmp;
+        const startCmp = b.startDate.localeCompare(a.startDate);
+        if (startCmp !== 0) return startCmp;
+        const tA = a.createdAt?.toMillis?.() ?? 0;
+        const tB = b.createdAt?.toMillis?.() ?? 0;
+        return tB - tA;
+      });
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+}
+
+export interface SaveBudgetInput {
+  name: string;
+  amount: number;
+  startDate: string;
+  endDate: string;
+  accountId: string; // 'all' or specific Account ID
+  status?: BudgetStatus;
+}
+
+function validateBudgetFields(input: SaveBudgetInput) {
+  const name = input.name.trim().slice(0, VALIDATION_LIMITS.NAME_MAX);
+  if (name.length < VALIDATION_LIMITS.NAME_MIN) {
+    throw new Error('Budget name is required.');
+  }
+  const amount = sanitizeNumber(input.amount, 0.01, VALIDATION_LIMITS.MAX_AMOUNT, 'Budget amount');
+  if (!VALIDATION_LIMITS.ISO_DATE_PATTERN.test(input.startDate)) {
+    throw new Error('Choose a valid start date.');
+  }
+  if (!VALIDATION_LIMITS.ISO_DATE_PATTERN.test(input.endDate)) {
+    throw new Error('Choose a valid end date.');
+  }
+  if (input.endDate < input.startDate) {
+    throw new Error('End date must be on or after the start date.');
+  }
+  const accountId =
+    input.accountId && VALIDATION_LIMITS.ID_PATTERN.test(input.accountId)
+      ? input.accountId
+      : 'all';
+  const status: BudgetStatus = input.status === 'archived' ? 'archived' : 'active';
+  return { name, amount, startDate: input.startDate, endDate: input.endDate, accountId, status };
+}
+
+export async function createBudget(uid: string, input: SaveBudgetInput): Promise<string> {
+  const clean = validateBudgetFields(input);
+  const budgetId = makeId('bdg');
+  const path = `users/${uid}/budgets/${budgetId}`;
+  try {
+    await setDoc(doc(db, 'users', uid, 'budgets', budgetId), {
+      userId: uid,
+      name: clean.name,
+      amount: clean.amount,
+      startDate: clean.startDate,
+      endDate: clean.endDate,
+      accountId: clean.accountId,
+      status: clean.status,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return budgetId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateBudget(
+  uid: string,
+  budgetId: string,
+  input: SaveBudgetInput,
+): Promise<void> {
+  const clean = validateBudgetFields(input);
+  const path = `users/${uid}/budgets/${budgetId}`;
+  try {
+    await updateDoc(doc(db, 'users', uid, 'budgets', budgetId), {
+      name: clean.name,
+      amount: clean.amount,
+      startDate: clean.startDate,
+      endDate: clean.endDate,
+      accountId: clean.accountId,
+      status: clean.status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function setBudgetStatus(
+  uid: string,
+  budgetId: string,
+  status: BudgetStatus,
+): Promise<void> {
+  const path = `users/${uid}/budgets/${budgetId}`;
+  try {
+    await updateDoc(doc(db, 'users', uid, 'budgets', budgetId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteBudget(uid: string, budgetId: string): Promise<void> {
+  const path = `users/${uid}/budgets/${budgetId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'budgets', budgetId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function resetAllUserData(uid: string): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    const deleteCollectionDocs = async (subcollection: 'entries' | 'budgets' | 'accounts') => {
+      const colRef = collection(db, 'users', uid, subcollection);
+      while (true) {
+        const q = query(colRef, where('userId', '==', uid), limit(400));
+        const snap = await getDocs(q);
+        if (snap.empty) break;
+        const batch = writeBatch(db);
+        for (const d of snap.docs) {
+          batch.delete(d.ref);
+        }
+        await batch.commit();
+        if (snap.size < 400) break;
+      }
+    };
+
+    // Delete children before parent accounts so referential integrity stays clean.
+    await deleteCollectionDocs('entries');
+    await deleteCollectionDocs('budgets');
+    await deleteCollectionDocs('accounts');
+
+    await updateDoc(doc(db, 'users', uid), {
+      seededDemo: false,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

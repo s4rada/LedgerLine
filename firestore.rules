@@ -1,0 +1,353 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedNumber(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidCurrency(code) {
+      return code is string && code in ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY', 'PHP', 'SGD', 'INR', 'CHF'];
+    }
+
+    function isValidAccountType(t) {
+      return t is string && t in ['checking', 'savings', 'credit', 'investment', 'cash', 'other'];
+    }
+
+    function isValidThresholdMode(m) {
+      return m is string && m in ['loss', 'spend'];
+    }
+
+    function isValidHexColor(c) {
+      return c is string && c.size() == 7 && c.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidEntryKind(k) {
+      return k is string && k in ['purchase', 'income', 'adjustment'];
+    }
+
+    function isValidIsoDate(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidBudgetStatus(s) {
+      return s is string && s in ['active', 'archived'];
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll(['userId', 'currency', 'seededDemo', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'currency', 'seededDemo', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && isValidCurrency(data.currency)
+        && data.seededDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccount(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'name',
+          'institution',
+          'type',
+          'startingBalance',
+          'currentBalance',
+          'thresholdPercent',
+          'thresholdMode',
+          'color',
+          'includeInTotal',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'name',
+          'institution',
+          'type',
+          'startingBalance',
+          'currentBalance',
+          'thresholdPercent',
+          'thresholdMode',
+          'goalTarget',
+          'color',
+          'includeInTotal',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.institution is string && data.institution.size() <= 60
+        && isValidAccountType(data.type)
+        && isBoundedNumber(data.startingBalance, -1000000000, 1000000000)
+        && isBoundedNumber(data.currentBalance, -1000000000, 1000000000)
+        && isBoundedNumber(data.thresholdPercent, 0, 100)
+        && isValidThresholdMode(data.thresholdMode)
+        && (!('goalTarget' in data) || data.goalTarget == null || isBoundedNumber(data.goalTarget, 0, 1000000000))
+        && isValidHexColor(data.color)
+        && data.includeInTotal is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'accountId',
+          'kind',
+          'amount',
+          'previousBalance',
+          'resultingBalance',
+          'category',
+          'note',
+          'entryDate',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'accountId',
+          'kind',
+          'amount',
+          'previousBalance',
+          'resultingBalance',
+          'category',
+          'note',
+          'entryDate',
+          'createdAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && isValidId(data.accountId)
+        && isValidEntryKind(data.kind)
+        && isBoundedNumber(data.amount, -1000000000, 1000000000)
+        && isBoundedNumber(data.previousBalance, -1000000000, 1000000000)
+        && isBoundedNumber(data.resultingBalance, -1000000000, 1000000000)
+        && (
+          (data.kind == 'purchase' && data.amount < 0) ||
+          (data.kind == 'income' && data.amount > 0) ||
+          (data.kind == 'adjustment')
+        )
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.note is string && data.note.size() <= 160
+        && isValidIsoDate(data.entryDate)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTimeBudget(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'name',
+          'amount',
+          'startDate',
+          'endDate',
+          'accountId',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'name',
+          'amount',
+          'startDate',
+          'endDate',
+          'accountId',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && isBoundedNumber(data.amount, 0.01, 1000000000)
+        && isValidIsoDate(data.startDate)
+        && isValidIsoDate(data.endDate)
+        && data.endDate >= data.startDate
+        && isValidId(data.accountId)
+        && isValidBudgetStatus(data.status)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function accountExists(userId, accountId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/accounts/$(accountId));
+    }
+
+    function accountExistsAfter(userId, accountId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/accounts/$(accountId));
+    }
+
+    // --- User Preferences (No PII) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['seededDemo', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'seededDemo', 'updatedAt'])
+        );
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Bank Accounts & Budget Pools ---
+      match /accounts/{accountId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(accountId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(accountId)
+          && isValidAccount(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(accountId)
+          && isValidAccount(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Edit account settings / metadata / threshold / goal / inclusion
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'institution',
+              'type',
+              'startingBalance',
+              'thresholdPercent',
+              'thresholdMode',
+              'goalTarget',
+              'color',
+              'includeInTotal',
+              'updatedAt'
+            ]) ||
+            // Action: Toggle include in combined total
+            incoming().diff(existing()).affectedKeys().hasOnly(['includeInTotal', 'updatedAt']) ||
+            // Action: Direct balance change or ledger entry sync
+            incoming().diff(existing()).affectedKeys().hasOnly(['currentBalance', 'updatedAt']) ||
+            // Action: Direct balance change while migrating includeInTotal on legacy docs
+            incoming().diff(existing()).affectedKeys().hasOnly(['currentBalance', 'includeInTotal', 'updatedAt']) ||
+            // Action: Full edit including balance reset
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'institution',
+              'type',
+              'startingBalance',
+              'currentBalance',
+              'thresholdPercent',
+              'thresholdMode',
+              'goalTarget',
+              'color',
+              'includeInTotal',
+              'updatedAt'
+            ])
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(accountId);
+      }
+
+      // --- Ledger Entries (Purchases, Income, Direct Balance Adjustments) ---
+      match /entries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isValidLedgerEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && (accountExists(userId, incoming().accountId) || accountExistsAfter(userId, incoming().accountId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isValidLedgerEntry(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().accountId == existing().accountId
+          && incoming().kind == existing().kind
+          && incoming().amount == existing().amount
+          && incoming().previousBalance == existing().previousBalance
+          && incoming().resultingBalance == existing().resultingBalance
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'note', 'entryDate']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+      }
+
+      // --- Time-Constrained Budgets & History ---
+      match /budgets/{budgetId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(budgetId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(budgetId)
+          && isValidTimeBudget(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (incoming().accountId == 'all' || accountExists(userId, incoming().accountId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(budgetId)
+          && isValidTimeBudget(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Archive or restore budget
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            // Action: Edit budget details (name, amount, date window, account scope, status)
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name',
+                'amount',
+                'startDate',
+                'endDate',
+                'accountId',
+                'status',
+                'updatedAt'
+              ])
+              && (incoming().accountId == 'all' || accountExists(userId, incoming().accountId))
+            )
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(budgetId);
+      }
+    }
+  }
+}

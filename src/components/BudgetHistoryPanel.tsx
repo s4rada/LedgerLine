@@ -1,0 +1,313 @@
+import { useMemo, useState } from 'react';
+import { Archive, CalendarClock, Pencil, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import type { Account, CurrencyCode, LedgerEntry, TimeBudget } from '../types/budget';
+import { computeBudgetProgress, formatDateRangeShort, formatMoney, todayIsoDate } from '../lib/format';
+
+interface BudgetHistoryPanelProps {
+  budgets: TimeBudget[];
+  accounts: Account[];
+  entries: LedgerEntry[];
+  currency: CurrencyCode;
+  onAddBudget: () => void;
+  onEditBudget: (budget: TimeBudget) => void;
+  onForecast?: (budget: TimeBudget) => void;
+  onSetStatus: (budgetId: string, status: 'active' | 'archived') => Promise<void>;
+  onDeleteBudget: (budgetId: string) => Promise<void>;
+}
+
+type HistoryFilter = 'all' | 'active' | 'past';
+
+export function BudgetHistoryPanel({
+  budgets,
+  accounts,
+  entries,
+  currency,
+  onAddBudget,
+  onEditBudget,
+  onForecast,
+  onSetStatus,
+  onDeleteBudget,
+}: BudgetHistoryPanelProps) {
+  const [filter, setFilter] = useState<HistoryFilter>('all');
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const todayIso = todayIsoDate();
+
+  const accountMap = useMemo(() => {
+    const map = new Map<string, Account>();
+    for (const a of accounts) map.set(a.id, a);
+    return map;
+  }, [accounts]);
+
+  const enriched = useMemo(
+    () =>
+      budgets.map((budget) => ({
+        budget,
+        progress: computeBudgetProgress(budget, accounts, entries, todayIso),
+      })),
+    [budgets, accounts, entries, todayIso],
+  );
+
+  const filtered = useMemo(() => {
+    if (filter === 'all') return enriched;
+    if (filter === 'active') {
+      return enriched.filter(
+        ({ budget, progress }) =>
+          budget.status === 'active' &&
+          (progress.state === 'active' || progress.state === 'upcoming' || (progress.state === 'over' && todayIso <= budget.endDate)),
+      );
+    }
+    return enriched.filter(
+      ({ budget, progress }) =>
+        budget.status === 'archived' || progress.state === 'ended' || todayIso > budget.endDate,
+    );
+  }, [enriched, filter, todayIso]);
+
+  const handleToggleStatus = async (budget: TimeBudget) => {
+    setBusyId(budget.id);
+    try {
+      await onSetStatus(budget.id, budget.status === 'archived' ? 'active' : 'archived');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (budgetId: string) => {
+    setBusyId(budgetId);
+    try {
+      await onDeleteBudget(budgetId);
+      setConfirmId(null);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="px-3.5 py-2.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">Budget History</h2>
+          <p className="text-[11px] text-slate-500">
+            Active, completed, and archived budgets.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg">
+            {(
+              [
+                ['all', 'All'],
+                ['active', 'Active'],
+                ['past', 'Past'],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setFilter(val)}
+                className={`px-2 h-6.5 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
+                  filter === val
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={onAddBudget}
+            className="inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Plus className="w-3 h-3" />
+            New
+          </button>
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="px-4 py-8 text-center">
+          <CalendarClock className="w-6 h-6 text-slate-300 mx-auto mb-2" />
+          <p className="text-xs font-medium text-slate-700">
+            {budgets.length === 0 ? 'No time budgets logged yet' : 'No matching budget periods'}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-1 mb-3 max-w-sm mx-auto">
+            {budgets.length === 0
+              ? 'Set a spending limit with a start and end date.'
+              : 'Try switching the filter or create a new budget.'}
+          </p>
+          <button
+            type="button"
+            onClick={onAddBudget}
+            className="inline-flex items-center gap-1 px-3 h-8 text-xs font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] rounded-lg transition-colors cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Set time budget
+          </button>
+        </div>
+      ) : (
+        <div className="divide-y divide-slate-100">
+          {filtered.map(({ budget, progress }) => {
+            const scopeName =
+              budget.accountId === 'all'
+                ? 'All included'
+                : accountMap.get(budget.accountId)?.name ?? 'Removed';
+            const over = progress.remaining < -0.004;
+            const barColor =
+              progress.state === 'archived'
+                ? '#94A3B8'
+                : over || progress.pctUsed >= 100
+                  ? '#DC2626'
+                  : progress.pctUsed >= 80
+                    ? '#D97706'
+                    : '#FF5500';
+            const badgeStyle =
+              progress.state === 'over'
+                ? 'text-red-700 border-red-200 bg-red-50'
+                : progress.state === 'ended'
+                  ? 'text-emerald-700 border-emerald-200 bg-emerald-50'
+                  : progress.state === 'upcoming'
+                    ? 'text-slate-600 border-slate-200 bg-slate-50'
+                    : progress.state === 'archived'
+                      ? 'text-slate-500 border-slate-200 bg-slate-50'
+                      : 'text-[#C2410C] border-[#FFD0B8] bg-[#FFF2EB]';
+
+            return (
+              <div
+                key={budget.id}
+                className="px-3.5 py-2.5 hover:bg-slate-50/60 transition-colors"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center flex-wrap gap-1.5">
+                      <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
+                        {budget.name}
+                      </p>
+                      <span
+                        className={`inline-flex items-center px-1.5 py-0.5 text-[9px] font-semibold rounded border whitespace-nowrap ${badgeStyle}`}
+                      >
+                        {progress.stateLabel}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <span className="font-mono tabular-nums">
+                        {formatDateRangeShort(budget.startDate, budget.endDate)}
+                      </span>
+                      <span className="text-slate-300">·</span>
+                      <span className="truncate">{scopeName}</span>
+                      <span className="text-slate-300">·</span>
+                      <span>
+                        {progress.entryCount} {progress.entryCount === 1 ? 'tx' : 'txs'}
+                      </span>
+                    </p>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <p
+                      className={`font-mono text-xs sm:text-sm font-semibold tabular-nums ${
+                        over ? 'text-red-700' : 'text-emerald-700'
+                      }`}
+                    >
+                      {over
+                        ? `${formatMoney(Math.abs(progress.remaining), currency)} over`
+                        : `${formatMoney(progress.remaining, currency)} left`}
+                    </p>
+                    <p className="font-mono text-[10px] text-slate-500 tabular-nums">
+                      {formatMoney(progress.spent, currency)} / {formatMoney(budget.amount, currency)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  <div className="flex-1 flex items-center gap-2 min-w-0">
+                    <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-[width,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                        style={{
+                          width: `${Math.min(100, Math.max(0, progress.pctUsed))}%`,
+                          backgroundColor: barColor,
+                        }}
+                      />
+                    </div>
+                    <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+                      {progress.pctUsed.toFixed(0)}%
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {onForecast && (
+                      <button
+                        type="button"
+                        onClick={() => onForecast(budget)}
+                        aria-label={`Forecast ${budget.name}`}
+                        title="Forecast daily spend"
+                        className="p-1.5 text-[#FF5500] hover:bg-[#FFF2EB] rounded-md transition-colors cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onEditBudget(budget)}
+                      aria-label={`Edit ${budget.name}`}
+                      title="Edit budget"
+                      className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === budget.id}
+                      onClick={() => void handleToggleStatus(budget)}
+                      aria-label={budget.status === 'archived' ? `Restore ${budget.name}` : `Archive ${budget.name}`}
+                      title={budget.status === 'archived' ? 'Restore' : 'Archive'}
+                      className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      {budget.status === 'archived' ? (
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      ) : (
+                        <Archive className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                    {confirmId === budget.id ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={busyId === budget.id}
+                          onClick={() => void handleDelete(budget.id)}
+                          className="px-2 py-1 text-[11px] font-semibold text-white bg-red-700 hover:bg-red-800 rounded disabled:opacity-60 cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmId(null)}
+                          className="px-1.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 rounded cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmId(budget.id)}
+                        aria-label={`Delete ${budget.name}`}
+                        title="Delete budget"
+                        className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

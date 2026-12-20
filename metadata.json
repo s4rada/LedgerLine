@@ -1,0 +1,6 @@
+{
+  "name": "Ledgerline",
+  "description": "Track bank accounts, log purchases, adjust balances directly, and monitor spending or loss thresholds with interactive charts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

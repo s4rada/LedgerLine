@@ -1,0 +1,391 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-accent: #ff5500;
+  --color-accent-hover: #e64d00;
+  --color-accent-soft: #fff2eb;
+  --color-accent-border: #ffd0b8;
+  --color-accent-text: #c2410c;
+}
+
+:root {
+  --ll-bg: #f6f7f9;
+  --ll-surface: #ffffff;
+  --ll-surface-alt: #f8fafc;
+  --ll-muted-bg: #f1f5f9;
+  --ll-border: #e2e8f0;
+  --ll-border-soft: #f1f5f9;
+  --ll-text: #0f172a;
+  --ll-text-secondary: #334155;
+  --ll-text-muted: #64748b;
+  --ll-text-faint: #94a3b8;
+  --ll-accent-soft: #fff2eb;
+  --ll-accent-soft-2: #fff7f3;
+  --ll-accent-border: #ffd0b8;
+  --ll-accent-text: #c2410c;
+}
+
+/* Dark mode (non-AMOLED charcoal black) */
+html.dark {
+  color-scheme: dark;
+  --ll-bg: #0f1115;
+  --ll-surface: #171a21;
+  --ll-surface-alt: #1f232c;
+  --ll-muted-bg: #242934;
+  --ll-border: #2a303d;
+  --ll-border-soft: #222631;
+  --ll-text: #f3f4f6;
+  --ll-text-secondary: #d1d5db;
+  --ll-text-muted: #9ca3af;
+  --ll-text-faint: #6b7280;
+  --ll-accent-soft: rgba(255, 85, 0, 0.16);
+  --ll-accent-soft-2: rgba(255, 85, 0, 0.09);
+  --ll-accent-border: rgba(255, 85, 0, 0.38);
+  --ll-accent-text: #ff7a33;
+}
+
+/* AMOLED mode (true #000000 black) */
+html.amoled {
+  color-scheme: dark;
+  --ll-bg: #000000;
+  --ll-surface: #050507;
+  --ll-surface-alt: #0c0c10;
+  --ll-muted-bg: #141418;
+  --ll-border: #1f1f24;
+  --ll-border-soft: #16161b;
+  --ll-text: #f5f5f5;
+  --ll-text-secondary: #d4d4d8;
+  --ll-text-muted: #9ca3af;
+  --ll-text-faint: #6b7280;
+  --ll-accent-soft: rgba(255, 85, 0, 0.18);
+  --ll-accent-soft-2: rgba(255, 85, 0, 0.1);
+  --ll-accent-border: rgba(255, 85, 0, 0.42);
+  --ll-accent-text: #ff7a33;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--ll-bg);
+    color: var(--ll-text);
+    overscroll-behavior-y: contain;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+  }
+}
+
+/* Theme surface & text harmonization for Dark and AMOLED modes */
+html.dark .bg-\[\#F6F7F9\] {
+  background-color: var(--ll-bg);
+}
+html.dark .bg-white {
+  background-color: var(--ll-surface);
+}
+html.dark .bg-white\/95 {
+  background-color: color-mix(in srgb, var(--ll-surface) 92%, transparent);
+}
+html.dark .bg-white\/90 {
+  background-color: color-mix(in srgb, var(--ll-surface) 88%, transparent);
+}
+html.dark .bg-slate-50 {
+  background-color: var(--ll-surface-alt);
+}
+html.dark .bg-slate-100 {
+  background-color: var(--ll-muted-bg);
+}
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-50\/60:hover {
+  background-color: var(--ll-surface-alt);
+}
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80 {
+  border-color: var(--ll-border);
+}
+html.dark .border-slate-100 {
+  border-color: var(--ll-border-soft);
+}
+html.dark .divide-slate-100 > :not(:first-child) {
+  border-color: var(--ll-border-soft);
+}
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: var(--ll-text);
+}
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: var(--ll-text-secondary);
+}
+html.dark .text-slate-500 {
+  color: var(--ll-text-muted);
+}
+html.dark .text-slate-400 {
+  color: var(--ll-text-faint);
+}
+html.dark .placeholder\:text-slate-300::placeholder {
+  color: #4b5563;
+}
+html.dark .bg-\[\#FFF2EB\] {
+  background-color: var(--ll-accent-soft);
+}
+html.dark .bg-\[\#FFF7F3\] {
+  background-color: var(--ll-accent-soft-2);
+}
+html.dark .border-\[\#FFD0B8\],
+html.dark .border-\[\#FFD9C7\] {
+  border-color: var(--ll-accent-border);
+}
+html.dark .text-\[\#C2410C\] {
+  color: var(--ll-accent-text);
+}
+html.dark .text-emerald-700 {
+  color: #34d399;
+}
+html.dark .text-red-700,
+html.dark .text-red-800 {
+  color: #f87171;
+}
+html.dark .bg-red-50,
+html.dark .bg-red-50\/80 {
+  background-color: rgba(239, 68, 68, 0.14);
+}
+html.dark .border-red-200 {
+  border-color: rgba(239, 68, 68, 0.35);
+}
+html.dark .border-red-100 {
+  border-color: rgba(239, 68, 68, 0.22);
+}
+html.dark .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.14);
+}
+html.dark .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+html.dark .bg-amber-50\/80 {
+  background-color: rgba(245, 158, 11, 0.14);
+}
+html.dark .border-amber-200 {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+html.dark .bg-slate-900 {
+  background-color: #232833;
+}
+html.amoled .bg-slate-900 {
+  background-color: #16161c;
+}
+html.dark .border-slate-900 {
+  border-color: #ff5500;
+}
+html.dark select,
+html.dark input {
+  color: var(--ll-text);
+}
+html.dark select option {
+  background-color: var(--ll-surface);
+  color: var(--ll-text);
+}
+
+/* Keep orange header Log button crisp and readable in dark/AMOLED */
+html.dark header .bg-white.text-slate-900,
+html.dark header .bg-white.text-\[\#C2410C\] {
+  background-color: #ffffff;
+  color: #c2410c;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Ambient frosted backdrop behind the glassy calendar screen */
+.calendar-glass-bg {
+  background:
+    radial-gradient(65% 45% at 15% 15%, rgba(255, 85, 0, 0.16) 0%, transparent 65%),
+    radial-gradient(55% 45% at 88% 85%, rgba(255, 130, 60, 0.14) 0%, transparent 65%),
+    var(--ll-bg);
+}
+html.dark .calendar-glass-bg {
+  background:
+    radial-gradient(65% 45% at 15% 15%, rgba(255, 85, 0, 0.22) 0%, transparent 65%),
+    radial-gradient(55% 45% at 88% 85%, rgba(255, 85, 0, 0.12) 0%, transparent 65%),
+    var(--ll-bg);
+}
+
+/* Mobile-friendly tap handling & momentum scrolling */
+button,
+a,
+select,
+input {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.snap-x {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+/* ==========================================================================
+   Fluid GPU-Composited Transitions (transform & opacity only, zero JS bloat)
+   ========================================================================== */
+@keyframes ll-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ll-sheet-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ll-modal-pop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.972);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ll-view-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ll-toast-up {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, 16px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+
+@keyframes ll-slide-next {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ll-slide-prev {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ll-backdrop {
+  animation: ll-fade-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ll-sheet {
+  animation: ll-sheet-up 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@media (min-width: 640px) {
+  .ll-sheet {
+    animation: ll-modal-pop 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+.ll-view {
+  animation: ll-view-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ll-toast {
+  animation: ll-toast-up 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.ll-slide-next {
+  animation: ll-slide-next 185ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ll-slide-prev {
+  animation: ll-slide-prev 185ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Tactile GPU press feedback */
+.ll-press {
+  transition:
+    transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+.ll-press:not(:disabled):active {
+  transform: scale(0.972);
+}
+
+/* Smooth one-shot theme crossfade (active only briefly during switch — zero idle overhead) */
+html.ll-theme-switching,
+html.ll-theme-switching body,
+html.ll-theme-switching section,
+html.ll-theme-switching header,
+html.ll-theme-switching aside,
+html.ll-theme-switching nav,
+html.ll-theme-switching article {
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

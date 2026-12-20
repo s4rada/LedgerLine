@@ -1,0 +1,276 @@
+{
+  "entities": {
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "User workspace preferences without PII.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "currency": {
+          "type": "string",
+          "description": "Display currency ISO 4217 code.",
+          "enum": ["USD", "EUR", "GBP", "CAD", "AUD", "JPY", "PHP", "SGD", "INR", "CHF"]
+        },
+        "seededDemo": {
+          "type": "boolean",
+          "description": "Whether sample data was explicitly seeded once."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["userId", "currency", "seededDemo", "createdAt", "updatedAt"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "A tracked bank account or budget pool with a starting baseline and spending/loss threshold.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Account display name.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "institution": {
+          "type": "string",
+          "description": "Bank or institution name.",
+          "maxLength": 60
+        },
+        "type": {
+          "type": "string",
+          "description": "Account category.",
+          "enum": ["checking", "savings", "credit", "investment", "cash", "other"]
+        },
+        "startingBalance": {
+          "type": "number",
+          "description": "Baseline balance used to compute up/down variance and thresholds."
+        },
+        "currentBalance": {
+          "type": "number",
+          "description": "Current live account total."
+        },
+        "thresholdPercent": {
+          "type": "number",
+          "description": "Maximum allowed loss or spend percentage (0-100)."
+        },
+        "thresholdMode": {
+          "type": "string",
+          "description": "Whether threshold tracks net loss below startingBalance or total logged spend.",
+          "enum": ["loss", "spend"]
+        },
+        "goalTarget": {
+          "type": "number",
+          "description": "Optional target balance goal for this account."
+        },
+        "color": {
+          "type": "string",
+          "description": "Chart series color hex code.",
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "includeInTotal": {
+          "type": "boolean",
+          "description": "Whether this account is included in the combined total and weekly analytics."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "institution",
+        "type",
+        "startingBalance",
+        "currentBalance",
+        "thresholdPercent",
+        "thresholdMode",
+        "color",
+        "includeInTotal",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "A logged purchase, income deposit, or direct balance adjustment.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "accountId": {
+          "type": "string",
+          "description": "Parent Account document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "description": "Entry type.",
+          "enum": ["purchase", "income", "adjustment"]
+        },
+        "amount": {
+          "type": "number",
+          "description": "Signed balance change (negative for purchase, positive for income, signed for adjustment)."
+        },
+        "previousBalance": {
+          "type": "number",
+          "description": "Account balance immediately before this entry."
+        },
+        "resultingBalance": {
+          "type": "number",
+          "description": "Account balance immediately after this entry."
+        },
+        "category": {
+          "type": "string",
+          "description": "Spending or adjustment category.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "note": {
+          "type": "string",
+          "description": "Merchant or description note.",
+          "maxLength": 160
+        },
+        "entryDate": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD.",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "accountId",
+        "kind",
+        "amount",
+        "previousBalance",
+        "resultingBalance",
+        "category",
+        "note",
+        "entryDate",
+        "createdAt"
+      ]
+    },
+    "TimeBudget": {
+      "title": "TimeBudget",
+      "description": "A time-constrained spending budget tracked over a start/end date range and logged in budget history.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Budget label (e.g., Monthly Budget, Weekly Groceries).",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive spending limit for this time window."
+        },
+        "startDate": {
+          "type": "string",
+          "description": "Inclusive ISO start date YYYY-MM-DD.",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "endDate": {
+          "type": "string",
+          "description": "Inclusive ISO end date YYYY-MM-DD (>= startDate).",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "accountId": {
+          "type": "string",
+          "description": "Account scope: 'all' for included accounts or a specific Account document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status.",
+          "enum": ["active", "archived"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "amount",
+        "startDate",
+        "endDate",
+        "accountId",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Per-user workspace settings (no PII stored)."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Bank accounts and budget pools owned by the user."
+    },
+    "/users/{userId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Chronological ledger of purchases, income, and direct balance adjustments."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/TimeBudget" },
+      "description": "Time-constrained budgets and historical budget periods."
+    }
+  }
+}

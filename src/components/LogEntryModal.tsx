@@ -1,0 +1,847 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  Calendar,
+  ChevronDown,
+  RotateCcw,
+  Search,
+  Sparkles,
+  StickyNote,
+  Tag,
+  Wallet,
+  X,
+  Zap,
+} from 'lucide-react';
+import {
+  VALIDATION_LIMITS,
+  type Account,
+  type BudgetProgress,
+  type CurrencyCode,
+  type LedgerEntry,
+  type TimeBudget,
+} from '../types/budget';
+import {
+  formatDateRangeShort,
+  formatMoney,
+  formatShortDate,
+  isAccountIncluded,
+  roundMoney,
+  todayIsoDate,
+} from '../lib/format';
+import {
+  getCurrencySymbol,
+  getLastUsedAccountId,
+  getQuickAmounts,
+  getRecentPresets,
+  getSortedCategories,
+  guessCategory,
+  setLastUsedAccountId,
+  shiftIsoDate,
+  type RecentPreset,
+} from '../lib/quickLog';
+import type { LogEntryInput, SetBalanceDirectInput } from '../lib/budgetService';
+
+export type LogModalMode = 'purchase' | 'income' | 'balance';
+type OptionPanel = 'account' | 'category' | 'note' | 'date' | 'quick' | null;
+
+interface LogEntryModalProps {
+  open: boolean;
+  currency: CurrencyCode;
+  accounts: Account[];
+  entries: LedgerEntry[];
+  defaultAccountId: string | null;
+  defaultKind?: LogModalMode;
+  defaultDate?: string | null;
+  activeBudget?: TimeBudget | null;
+  activeBudgetProgress?: BudgetProgress | null;
+  onClose: () => void;
+  onSubmit: (input: LogEntryInput) => Promise<void>;
+  onSetBalance: (input: SetBalanceDirectInput) => Promise<void>;
+}
+
+export function LogEntryModal({
+  open,
+  currency,
+  accounts,
+  entries,
+  defaultAccountId,
+  defaultKind = 'purchase',
+  defaultDate = null,
+  activeBudget = null,
+  activeBudgetProgress = null,
+  onClose,
+  onSubmit,
+  onSetBalance,
+}: LogEntryModalProps) {
+  const [mode, setMode] = useState<LogModalMode>(defaultKind);
+  const [accountId, setAccountId] = useState('');
+  const [amount, setAmount] = useState('');
+  const [category, setCategory] = useState<string>('Groceries');
+  const [categoryManuallyPicked, setCategoryManuallyPicked] = useState(false);
+  const [autoMatchedCat, setAutoMatchedCat] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [entryDate, setEntryDate] = useState(todayIsoDate());
+  const [openPanel, setOpenPanel] = useState<OptionPanel>(null);
+  const [accountQuery, setAccountQuery] = useState('');
+  const [showCustomDate, setShowCustomDate] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+
+  const todayIso = todayIsoDate();
+  const yesterdayIso = useMemo(() => shiftIsoDate(todayIso, -1), [todayIso]);
+
+  const txKind: 'purchase' | 'income' = mode === 'income' ? 'income' : 'purchase';
+
+  const sortedCategories = useMemo(
+    () => (mode === 'balance' ? [] : getSortedCategories(txKind, entries)),
+    [mode, txKind, entries],
+  );
+
+  const validAccountIds = useMemo(() => new Set(accounts.map((a) => a.id)), [accounts]);
+
+  const recentPresets = useMemo(
+    () => (mode === 'balance' ? [] : getRecentPresets(entries, txKind, validAccountIds, 4)),
+    [mode, entries, txKind, validAccountIds],
+  );
+
+  const quickAmounts = useMemo(
+    () => (mode === 'balance' ? [] : getQuickAmounts(currency, txKind)),
+    [mode, currency, txKind],
+  );
+  const currencySymbol = useMemo(() => getCurrencySymbol(currency), [currency]);
+
+  const filteredAccounts = useMemo(() => {
+    const q = accountQuery.trim().toLowerCase();
+    if (!q) return accounts;
+    return accounts.filter(
+      (a) => a.name.toLowerCase().includes(q) || a.institution.toLowerCase().includes(q),
+    );
+  }, [accounts, accountQuery]);
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    setMode(defaultKind);
+    setOpenPanel(null);
+    setAccountQuery('');
+
+    const remembered = getLastUsedAccountId();
+    const scopedBudgetAccId =
+      activeBudget &&
+      activeBudget.accountId !== 'all' &&
+      accounts.some((a) => a.id === activeBudget.accountId)
+        ? activeBudget.accountId
+        : null;
+    const chosenId =
+      defaultAccountId && accounts.some((a) => a.id === defaultAccountId)
+        ? defaultAccountId
+        : scopedBudgetAccId
+          ? scopedBudgetAccId
+          : remembered && accounts.some((a) => a.id === remembered)
+            ? remembered
+            : accounts[0]?.id ?? '';
+    setAccountId(chosenId);
+
+    if (defaultKind === 'balance') {
+      const acc = accounts.find((a) => a.id === chosenId);
+      setAmount(acc ? String(acc.currentBalance) : '');
+    } else {
+      setAmount('');
+    }
+    const topCategories = getSortedCategories(defaultKind === 'income' ? 'income' : 'purchase', entries);
+    setCategory(topCategories[0] ?? 'Other');
+    setCategoryManuallyPicked(false);
+    setAutoMatchedCat(null);
+    setNote('');
+
+    const targetDate = defaultDate || todayIso;
+    setEntryDate(targetDate);
+    setShowCustomDate(targetDate !== todayIso && targetDate !== yesterdayIso);
+
+    const timer = window.setTimeout(() => {
+      amountInputRef.current?.focus();
+      if (defaultKind === 'balance') amountInputRef.current?.select();
+    }, 50);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, defaultAccountId, defaultKind, defaultDate]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const selectedAccount = accounts.find((a) => a.id === accountId) ?? null;
+  const parsedAmount = Number(amount);
+  const hasValidTxAmount = Number.isFinite(parsedAmount) && parsedAmount > 0;
+  const hasValidBalance = amount.trim() !== '' && Number.isFinite(parsedAmount);
+
+  const balanceDiff =
+    mode === 'balance' && selectedAccount && hasValidBalance
+      ? roundMoney(parsedAmount - selectedAccount.currentBalance)
+      : 0;
+
+  const projectedBalance =
+    mode === 'balance'
+      ? hasValidBalance
+        ? parsedAmount
+        : selectedAccount?.currentBalance ?? 0
+      : selectedAccount && hasValidTxAmount
+        ? selectedAccount.currentBalance + (mode === 'purchase' ? -parsedAmount : parsedAmount)
+        : selectedAccount?.currentBalance ?? 0;
+
+  const entryInBudgetWindow =
+    Boolean(activeBudget) &&
+    entryDate >= activeBudget!.startDate &&
+    entryDate <= activeBudget!.endDate;
+  const accountMatchesBudget =
+    Boolean(activeBudget) &&
+    selectedAccount !== null &&
+    (activeBudget!.accountId === 'all'
+      ? isAccountIncluded(selectedAccount)
+      : selectedAccount.id === activeBudget!.accountId);
+  const countsAgainstBudget =
+    mode === 'purchase' &&
+    Boolean(activeBudget && activeBudgetProgress) &&
+    entryInBudgetWindow &&
+    accountMatchesBudget;
+  const budgetAfterThis =
+    activeBudgetProgress && countsAgainstBudget && hasValidTxAmount
+      ? roundMoney(activeBudgetProgress.remaining - parsedAmount)
+      : activeBudgetProgress?.remaining ?? 0;
+
+  const handleModeSwitch = (nextMode: LogModalMode) => {
+    if (nextMode === mode) return;
+    setError(null);
+    setMode(nextMode);
+    if (nextMode === 'balance') {
+      if (openPanel === 'category' || openPanel === 'quick') setOpenPanel(null);
+      const acc = accounts.find((a) => a.id === accountId);
+      setAmount(acc ? String(acc.currentBalance) : '');
+      window.setTimeout(() => {
+        amountInputRef.current?.focus();
+        amountInputRef.current?.select();
+      }, 20);
+      return;
+    }
+    if (mode === 'balance') {
+      setAmount('');
+    }
+    const topCats = getSortedCategories(nextMode, entries);
+    const guess = guessCategory(note, nextMode, entries);
+    if (guess) {
+      setCategory(guess);
+      setAutoMatchedCat(guess);
+      setCategoryManuallyPicked(false);
+    } else {
+      setCategory(topCats[0] ?? 'Other');
+      setAutoMatchedCat(null);
+      setCategoryManuallyPicked(false);
+    }
+  };
+
+  const handleAccountSelect = (nextId: string) => {
+    setAccountId(nextId);
+    if (mode === 'balance') {
+      const acc = accounts.find((a) => a.id === nextId);
+      setAmount(acc ? String(acc.currentBalance) : '');
+    }
+    setOpenPanel(null);
+  };
+
+  const handleNoteChange = (nextNote: string) => {
+    setNote(nextNote);
+    if (mode === 'balance' || categoryManuallyPicked) return;
+    const guess = guessCategory(nextNote, txKind, entries);
+    if (guess) {
+      setCategory(guess);
+      setAutoMatchedCat(guess);
+    } else {
+      setAutoMatchedCat(null);
+    }
+  };
+
+  const handleAddQuickAmount = (delta: number) => {
+    const current = Number(amount);
+    const next = Number.isFinite(current) && current > 0 ? roundMoney(current + delta) : delta;
+    setAmount(String(next));
+    setError(null);
+  };
+
+  const handleApplyPreset = (preset: RecentPreset) => {
+    setAccountId(preset.accountId);
+    setAmount(String(preset.amount));
+    setCategory(preset.category);
+    setNote(preset.note);
+    setCategoryManuallyPicked(true);
+    setAutoMatchedCat(null);
+    setError(null);
+    setOpenPanel(null);
+  };
+
+  const togglePanel = (panel: Exclude<OptionPanel, null>) => {
+    setOpenPanel((prev) => (prev === panel ? null : panel));
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!accountId) {
+      setError('Select an account.');
+      setOpenPanel('account');
+      return;
+    }
+
+    if (mode === 'balance') {
+      if (!hasValidBalance) {
+        setError('Enter the new balance.');
+        amountInputRef.current?.focus();
+        return;
+      }
+      if (Math.abs(balanceDiff) < 0.005) {
+        onClose();
+        return;
+      }
+      setSaving(true);
+      try {
+        setLastUsedAccountId(accountId);
+        await onSetBalance({
+          accountId,
+          newBalance: parsedAmount,
+          note: note.trim() || 'Direct balance update',
+          entryDate,
+        });
+        onClose();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not update balance.');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    if (!hasValidTxAmount) {
+      setError('Enter an amount.');
+      amountInputRef.current?.focus();
+      return;
+    }
+    setSaving(true);
+    try {
+      setLastUsedAccountId(accountId);
+      await onSubmit({
+        accountId,
+        kind: mode,
+        amount: parsedAmount,
+        category,
+        note: note.trim(),
+        entryDate,
+      });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save entry.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const isToday = entryDate === todayIso;
+  const isYesterday = entryDate === yesterdayIso;
+  const dateLabel = isToday ? 'Today' : isYesterday ? 'Yesterday' : formatShortDate(entryDate);
+
+  return (
+    <div
+      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="log-entry-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      {/* Compact sheet: defaults near ~1/4 screen height; expandable drawers scroll inside */}
+      <div className="ll-sheet w-full sm:max-w-sm bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[68dvh] flex flex-col">
+        <div
+          className="sm:hidden w-9 h-1 bg-slate-300 rounded-full mx-auto mt-1.5 shrink-0"
+          aria-hidden="true"
+        />
+
+        {/* 1. Core Top Bar: Spent | Received | New balance */}
+        <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-100 shrink-0">
+          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg flex-1">
+            {(
+              [
+                { id: 'purchase', label: 'Spent' },
+                { id: 'income', label: 'Received' },
+                { id: 'balance', label: 'New balance' },
+              ] as const
+            ).map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleModeSwitch(id)}
+                className={`flex-1 h-7 px-1.5 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  mode === id
+                    ? id === 'purchase'
+                      ? 'bg-[#FF5500] text-white shadow-xs'
+                      : id === 'income'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <h2 id="log-entry-title" className="sr-only">
+            {mode === 'purchase'
+              ? 'Log Purchase'
+              : mode === 'income'
+                ? 'Log Income'
+                : 'Set New Account Balance'}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="w-7 h-7 inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          {/* 2. Always-Visible Compact Data Input + Save Row */}
+          <div className="px-3 pt-2.5 pb-2 space-y-2 shrink-0">
+            <div className="flex items-stretch gap-2">
+              <div className="flex-1 min-w-0 flex items-center bg-slate-50 border border-slate-200 focus-within:border-[#FF5500] focus-within:ring-2 focus-within:ring-[#FF5500]/20 rounded-xl px-2.5 h-11 transition-[border-color,box-shadow] duration-150">
+                <span
+                  className={`font-mono text-lg font-semibold mr-1.5 select-none ${
+                    mode === 'purchase'
+                      ? 'text-[#FF5500]'
+                      : mode === 'income'
+                        ? 'text-emerald-600'
+                        : 'text-slate-900'
+                  }`}
+                >
+                  {mode === 'purchase' ? '-' : mode === 'income' ? '+' : ''}
+                  {currencySymbol}
+                </span>
+                <input
+                  ref={amountInputRef}
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min={mode === 'balance' ? undefined : '0.01'}
+                  required
+                  placeholder="0.00"
+                  value={amount}
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    setError(null);
+                  }}
+                  aria-label={mode === 'balance' ? 'New account balance' : 'Amount'}
+                  className="flex-1 min-w-0 bg-transparent font-mono text-xl font-bold text-slate-900 tabular-nums placeholder:text-slate-300 focus:outline-none"
+                />
+                {amount && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAmount('');
+                      amountInputRef.current?.focus();
+                    }}
+                    aria-label="Clear amount"
+                    className="p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={saving}
+                className={`px-4 h-11 rounded-xl text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
+                  mode === 'purchase'
+                    ? 'bg-[#FF5500] hover:bg-[#E64D00]'
+                    : mode === 'income'
+                      ? 'bg-emerald-600 hover:bg-emerald-700'
+                      : 'bg-slate-900 hover:bg-slate-800'
+                }`}
+              >
+                {saving ? '...' : mode === 'balance' ? 'Set' : 'Save'}
+              </button>
+            </div>
+
+            {/* Compact 1-line projected balance & budget indicator */}
+            <div className="flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums text-slate-500 px-0.5">
+              {selectedAccount ? (
+                <span className="truncate">
+                  {selectedAccount.name}:{' '}
+                  <span className="font-semibold text-slate-800">
+                    {formatMoney(projectedBalance, currency, {
+                      compact: Math.abs(projectedBalance) >= 100000,
+                    })}
+                  </span>
+                  {mode === 'balance' && hasValidBalance && Math.abs(balanceDiff) >= 0.005 && (
+                    <span className={balanceDiff > 0 ? ' text-emerald-700' : ' text-red-700'}>
+                      {' '}
+                      ({formatMoney(balanceDiff, currency, { signed: true, compact: true })})
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <span>No account</span>
+              )}
+
+              {mode === 'purchase' && activeBudget && activeBudgetProgress && countsAgainstBudget && (
+                <span
+                  className={`shrink-0 font-semibold ${
+                    budgetAfterThis < -0.004 ? 'text-red-700' : 'text-[#C2410C]'
+                  }`}
+                >
+                  {budgetAfterThis < -0.004
+                    ? `${formatMoney(Math.abs(budgetAfterThis), currency, { compact: true })} over`
+                    : `${formatMoney(budgetAfterThis, currency, { compact: true })} left`}
+                </span>
+              )}
+            </div>
+
+            {/* 3. Option Trigger Buttons (options stay hidden until tapped) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+              <button
+                type="button"
+                onClick={() => togglePanel('account')}
+                aria-expanded={openPanel === 'account'}
+                className={`shrink-0 inline-flex items-center gap-1 px-2 h-7 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer max-w-[140px] ${
+                  openPanel === 'account'
+                    ? 'bg-[#FF5500] border-[#FF5500] text-white'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Wallet className="w-3 h-3 shrink-0" />
+                <span className="truncate">{selectedAccount?.name ?? 'Account'}</span>
+                <ChevronDown className="w-3 h-3 shrink-0 opacity-75" />
+              </button>
+
+              {mode !== 'balance' && (
+                <button
+                  type="button"
+                  onClick={() => togglePanel('category')}
+                  aria-expanded={openPanel === 'category'}
+                  className={`shrink-0 inline-flex items-center gap-1 px-2 h-7 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                    openPanel === 'category'
+                      ? 'bg-[#FF5500] border-[#FF5500] text-white'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <Tag className="w-3 h-3 shrink-0" />
+                  <span>{category}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => togglePanel('note')}
+                aria-expanded={openPanel === 'note'}
+                className={`shrink-0 inline-flex items-center gap-1 px-2 h-7 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer max-w-[115px] ${
+                  openPanel === 'note'
+                    ? 'bg-[#FF5500] border-[#FF5500] text-white'
+                    : note
+                      ? 'bg-[#FFF2EB] border-[#FFD0B8] text-[#C2410C]'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <StickyNote className="w-3 h-3 shrink-0" />
+                <span className="truncate">{note || 'Note'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => togglePanel('date')}
+                aria-expanded={openPanel === 'date'}
+                className={`shrink-0 inline-flex items-center gap-1 px-2 h-7 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                  openPanel === 'date'
+                    ? 'bg-[#FF5500] border-[#FF5500] text-white'
+                    : !isToday
+                      ? 'bg-[#FFF2EB] border-[#FFD0B8] text-[#C2410C]'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Calendar className="w-3 h-3 shrink-0" />
+                <span>{dateLabel}</span>
+              </button>
+
+              {mode !== 'balance' && (
+                <button
+                  type="button"
+                  onClick={() => togglePanel('quick')}
+                  aria-expanded={openPanel === 'quick'}
+                  className={`shrink-0 inline-flex items-center gap-1 px-2 h-7 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                    openPanel === 'quick'
+                      ? 'bg-[#FF5500] border-[#FF5500] text-white'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <Zap className="w-3 h-3 shrink-0" />
+                  <span>Quick</span>
+                </button>
+              )}
+            </div>
+
+            {error && <p className="text-[11px] text-red-700 font-medium px-0.5">{error}</p>}
+          </div>
+
+          {/* 4. Scrollable Collapsible Drawer for Chosen Option */}
+          {openPanel !== null && (
+            <div className="border-t border-slate-100 bg-slate-50/70 px-3 py-2.5 overflow-y-auto flex-1 space-y-2">
+              {openPanel === 'account' && (
+                <div className="space-y-2">
+                  {accounts.length > 5 && (
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        autoFocus
+                        value={accountQuery}
+                        onChange={(e) => setAccountQuery(e.target.value)}
+                        placeholder={`Search ${accounts.length} accounts...`}
+                        className="w-full pl-8 pr-3 h-8 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                      />
+                    </div>
+                  )}
+
+                  {filteredAccounts.length === 0 ? (
+                    <p className="py-3 text-center text-xs text-slate-500">No matching accounts</p>
+                  ) : (
+                    <div className="space-y-1">
+                      {filteredAccounts.map((acc) => {
+                        const active = acc.id === accountId;
+                        return (
+                          <button
+                            key={acc.id}
+                            type="button"
+                            onClick={() => handleAccountSelect(acc.id)}
+                            className={`w-full px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#FF5500] border-[#FF5500] text-white'
+                                : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="inline-block w-2 h-2 rounded-full shrink-0 ring-1 ring-white/60"
+                                style={{ backgroundColor: acc.color }}
+                                aria-hidden="true"
+                              />
+                              <span className="text-xs font-medium truncate">{acc.name}</span>
+                              {acc.institution && (
+                                <span
+                                  className={`text-[10px] truncate ${
+                                    active ? 'text-white/80' : 'text-slate-400'
+                                  }`}
+                                >
+                                  · {acc.institution}
+                                </span>
+                              )}
+                            </span>
+                            <span
+                              className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
+                                active ? 'text-white' : 'text-slate-600'
+                              }`}
+                            >
+                              {formatMoney(acc.currentBalance, currency, {
+                                compact: Math.abs(acc.currentBalance) >= 10000,
+                              })}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {openPanel === 'category' && mode !== 'balance' && (
+                <div className="flex flex-wrap gap-1.5">
+                  {sortedCategories.map((cat) => {
+                    const active = category === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setCategory(cat);
+                          setCategoryManuallyPicked(true);
+                          setAutoMatchedCat(null);
+                          setOpenPanel(null);
+                        }}
+                        className={`px-2.5 h-7 rounded-lg text-[11px] font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                          active
+                            ? mode === 'purchase'
+                              ? 'bg-[#FF5500] border-[#FF5500] text-white font-semibold'
+                              : 'bg-emerald-600 border-emerald-600 text-white font-semibold'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {openPanel === 'note' && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="quick-log-note" className="text-[11px] font-medium text-slate-500">
+                      {mode === 'balance' ? 'Adjustment note' : 'Merchant or description'}
+                    </label>
+                    {mode !== 'balance' && autoMatchedCat && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#C2410C]">
+                        <Sparkles className="w-2.5 h-2.5" />
+                        Auto: {autoMatchedCat}
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    id="quick-log-note"
+                    type="text"
+                    autoFocus
+                    maxLength={VALIDATION_LIMITS.NOTE_MAX}
+                    placeholder={
+                      mode === 'purchase'
+                        ? 'Coffee, groceries, Netflix...'
+                        : mode === 'income'
+                          ? 'Paycheck, refund...'
+                          : 'Weekly bank check'
+                    }
+                    value={note}
+                    onChange={(e) => handleNoteChange(e.target.value)}
+                    className="w-full px-3 h-8 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                  />
+                </div>
+              )}
+
+              {openPanel === 'date' && (
+                <div className="space-y-2">
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEntryDate(todayIso);
+                        setShowCustomDate(false);
+                        setOpenPanel(null);
+                      }}
+                      className={`flex-1 h-8 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                        isToday
+                          ? 'bg-[#FF5500] border-[#FF5500] text-white font-semibold'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEntryDate(yesterdayIso);
+                        setShowCustomDate(false);
+                        setOpenPanel(null);
+                      }}
+                      className={`flex-1 h-8 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                        isYesterday
+                          ? 'bg-[#FF5500] border-[#FF5500] text-white font-semibold'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      Yesterday
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomDate(true)}
+                      className={`px-3 h-8 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                        showCustomDate
+                          ? 'bg-slate-900 border-slate-900 text-white'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      Pick date
+                    </button>
+                  </div>
+                  {showCustomDate && (
+                    <input
+                      type="date"
+                      required
+                      value={entryDate}
+                      onChange={(e) => setEntryDate(e.target.value)}
+                      className="w-full px-2.5 h-8 text-xs font-mono tabular-nums bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                    />
+                  )}
+                </div>
+              )}
+
+              {openPanel === 'quick' && mode !== 'balance' && (
+                <div className="space-y-2.5">
+                  <div>
+                    <p className="text-[10px] font-medium text-slate-500 mb-1">Add quick amount</p>
+                    <div className="flex items-center gap-1.5">
+                      {quickAmounts.map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => handleAddQuickAmount(val)}
+                          className="flex-1 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#FFF2EB] hover:border-[#FFD0B8] hover:text-[#C2410C] font-mono text-xs font-semibold text-slate-700 tabular-nums transition-colors cursor-pointer"
+                        >
+                          +{val >= 1000 ? `${val / 1000}k` : val}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {recentPresets.length > 0 && (
+                    <div>
+                      <p className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 mb-1">
+                        <RotateCcw className="w-2.5 h-2.5" />
+                        Repeat recent
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {recentPresets.map((preset) => (
+                          <button
+                            key={preset.key}
+                            type="button"
+                            onClick={() => handleApplyPreset(preset)}
+                            className="inline-flex items-center justify-between gap-1.5 px-2.5 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#FFF2EB] hover:border-[#FFD0B8] text-[11px] transition-colors cursor-pointer min-w-0"
+                          >
+                            <span className="font-medium text-slate-800 truncate">
+                              {preset.label}
+                            </span>
+                            <span className="font-mono font-semibold text-[#C2410C] tabular-nums shrink-0">
+                              {formatMoney(preset.amount, currency, { compact: preset.amount >= 1000 })}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {mode === 'purchase' && activeBudget && activeBudgetProgress && (
+                    <p className="text-[10px] text-slate-500">
+                      Active budget: <span className="font-semibold text-slate-800">{activeBudget.name}</span> (
+                      {formatDateRangeShort(activeBudget.startDate, activeBudget.endDate)})
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </form>
+      </div>
+    </div>
+  );
+}
