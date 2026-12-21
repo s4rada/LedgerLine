@@ -245,11 +245,11 @@ export function AuthGate({ onSignIn, onGuestSignIn }: AuthGateProps) {
 
             <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-3 gap-4">
               <div>
-                <p className="text-xs text-slate-500 mb-1">Threshold used</p>
+                <p className="text-xs text-slate-500 mb-1">Limit used</p>
                 <p className="font-mono text-sm font-semibold text-slate-900 tabular-nums">34.2%</p>
               </div>
               <div>
-                <p className="text-xs text-slate-500 mb-1">Safe buffer left</p>
+                <p className="text-xs text-slate-500 mb-1">Buffer left</p>
                 <p className="font-mono text-sm font-semibold text-emerald-700 tabular-nums inline-flex items-center gap-1">
                   <ArrowUpRight className="w-3.5 h-3.5" />
                   $790.00

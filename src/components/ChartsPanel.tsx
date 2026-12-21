@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import {
   Area,
   AreaChart,
@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { ChevronRight } from 'lucide-react';
 import type { Account, CurrencyCode, LedgerEntry } from '../types/budget';
 import {
   buildBalanceTimeline,
@@ -131,6 +132,10 @@ export function ChartsPanel({
     [categoryData],
   );
 
+  const [trajectoryCollapsed, setTrajectoryCollapsed] = useState(true);
+  const [accountTotalsCollapsed, setAccountTotalsCollapsed] = useState(true);
+  const [categoryCollapsed, setCategoryCollapsed] = useState(true);
+
   const strokeColor = selectedAccount?.color ?? '#FF5500';
 
   return (
@@ -138,17 +143,23 @@ export function ChartsPanel({
       {/* Primary Trend Chart: Balance vs. Baseline & Threshold Floor */}
       <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">
-              Balance & Threshold Trajectory
-            </h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              {selectedAccount
-                ? `${selectedAccount.name} · ${selectedAccount.thresholdPercent}% ${
-                    selectedAccount.thresholdMode === 'loss' ? 'net drop limit' : 'spend limit'
-                  } · Floor ${formatMoney(floorValue, currency)}`
-                : `Included (${includedAccounts.length}/${accounts.length}) · Base ${formatMoney(baselineValue, currency)} · Floor ${formatMoney(floorValue, currency)}`}
-            </p>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setTrajectoryCollapsed(!trajectoryCollapsed)}
+              aria-expanded={!trajectoryCollapsed}
+              aria-label={trajectoryCollapsed ? 'Expand trajectory section' : 'Collapse trajectory section'}
+              className="flex items-center gap-1.5 min-w-0 text-left group cursor-pointer"
+            >
+              <ChevronRight
+                className={`w-4 h-4 text-[#FF5500] transition-transform duration-200 ${
+                  trajectoryCollapsed ? '' : 'rotate-90'
+                }`}
+              />
+              <h2 className="text-sm font-semibold text-slate-900">
+                Balance & Threshold Trajectory
+              </h2>
+            </button>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -171,8 +182,17 @@ export function ChartsPanel({
           </div>
         </div>
 
-        <div className="h-52 sm:h-60 w-full mt-3">
-          <ResponsiveContainer width="100%" height="100%">
+        {!trajectoryCollapsed && (
+          <>
+            <p className="text-[11px] text-slate-500 mt-2 mb-2">
+              {selectedAccount
+                ? `${selectedAccount.name} · ${selectedAccount.thresholdPercent}% ${
+                    selectedAccount.thresholdMode === 'loss' ? 'net drop limit' : 'spend limit'
+                  } · Floor ${formatMoney(floorValue, currency)}`
+                : `Included (${includedAccounts.length}/${accounts.length}) · Base ${formatMoney(baselineValue, currency)} · Floor ${formatMoney(floorValue, currency)}`}
+            </p>
+            <div className="h-52 sm:h-60 w-full mt-3">
+              <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={timeline} margin={{ top: 14, right: 18, left: 4, bottom: 4 }}>
               <defs>
                 <linearGradient id="balanceGradient" x1="0" y1="0" x2="0" y2="1">
@@ -275,32 +295,51 @@ export function ChartsPanel({
           </ResponsiveContainer>
         </div>
 
-        <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
-          <div className="flex items-center gap-1.5">
-            <span className="inline-block w-3 h-0.5" style={{ backgroundColor: strokeColor }} />
-            <span>Balance</span>
+          <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
+            <div className="flex items-center gap-1.5">
+              <span className="inline-block w-3 h-0.5" style={{ backgroundColor: strokeColor }} />
+              <span>Balance</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="inline-block w-3 border-t border-dashed border-slate-500" />
+              <span>Baseline</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="inline-block w-3 border-t border-dashed border-red-600" />
+              <span>Floor</span>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="inline-block w-3 border-t border-dashed border-slate-500" />
-            <span>Baseline</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="inline-block w-3 border-t border-dashed border-red-600" />
-            <span>Floor</span>
-          </div>
-        </div>
+          </>
+        )}
       </section>
 
       {/* Secondary Chart Pair: Account Comparison & Category Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
         <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col">
-          <div className="pb-2.5 border-b border-slate-100">
-            <h2 className="text-sm font-semibold text-slate-900">Account Totals vs. Floor</h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Starting, current, and threshold floor.
-            </p>
+          <div className="pb-2.5 border-b border-slate-100 flex items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setAccountTotalsCollapsed(!accountTotalsCollapsed)}
+              aria-expanded={!accountTotalsCollapsed}
+              aria-label={accountTotalsCollapsed ? 'Expand account totals section' : 'Collapse account totals section'}
+              className="flex items-center gap-1.5 min-w-0 text-left group cursor-pointer"
+            >
+              <ChevronRight
+                className={`w-4 h-4 text-[#FF5500] transition-transform duration-200 ${
+                  accountTotalsCollapsed ? '' : 'rotate-90'
+                }`}
+              />
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Account Totals vs. Floor</h2>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Starting, current, and threshold floor.
+                </p>
+              </div>
+            </button>
           </div>
 
+          {!accountTotalsCollapsed && (
+            <>
           <div className="h-48 sm:h-52 w-full mt-3 flex-1">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -373,21 +412,38 @@ export function ChartsPanel({
               <span>Floor</span>
             </div>
           </div>
+            </>
+          )}
         </section>
 
         <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col">
-          <div className="flex items-baseline justify-between gap-3 pb-2.5 border-b border-slate-100">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">Spending by Category</h2>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Purchases {selectedAccount ? `in ${selectedAccount.name}` : 'across scope'}.
-              </p>
-            </div>
+          <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-slate-100">
+            <button
+              type="button"
+              onClick={() => setCategoryCollapsed(!categoryCollapsed)}
+              aria-expanded={!categoryCollapsed}
+              aria-label={categoryCollapsed ? 'Expand category spending section' : 'Collapse category spending section'}
+              className="flex items-center gap-1.5 min-w-0 text-left group cursor-pointer"
+            >
+              <ChevronRight
+                className={`w-4 h-4 text-[#FF5500] transition-transform duration-200 ${
+                  categoryCollapsed ? '' : 'rotate-90'
+                }`}
+              />
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Spending by Category</h2>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Purchases {selectedAccount ? `in ${selectedAccount.name}` : 'across scope'}.
+                </p>
+              </div>
+            </button>
             <span className="font-mono text-xs sm:text-sm font-semibold text-slate-900 tabular-nums shrink-0">
               {formatMoney(totalPurchasesInScope, currency)}
             </span>
           </div>
 
+          {!categoryCollapsed && (
+            <>
           {categoryData.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4">
               <p className="text-xs font-medium text-slate-700">No logged purchases yet</p>
@@ -445,6 +501,8 @@ export function ChartsPanel({
                 </BarChart>
               </ResponsiveContainer>
             </div>
+          )}
+            </>
           )}
         </section>
       </div>

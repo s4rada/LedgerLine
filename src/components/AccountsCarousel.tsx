@@ -80,6 +80,8 @@ export const AccountsCarousel = memo(function AccountsCarousel({
     }
   };
 
+  const [collapsed, setCollapsed] = useState(true);
+
   const includedCount = accounts.filter(isAccountIncluded).length;
 
   const entriesByAccount = useMemo(() => {
@@ -95,27 +97,37 @@ export const AccountsCarousel = memo(function AccountsCarousel({
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => onOpenPopup(null)}
-          className="min-w-0 text-left group cursor-pointer"
-        >
-          <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? 'Expand accounts section' : 'Collapse accounts section'}
+            className="flex items-center gap-1.5 min-w-0 text-left group cursor-pointer"
+          >
+            <ChevronRight
+              className={`w-4 h-4 text-[#FF5500] transition-transform duration-200 ${
+                collapsed ? '' : 'rotate-90'
+              }`}
+            />
             <h2 className="text-sm font-semibold text-[#FF5500] transition-colors">
               Accounts
             </h2>
-            <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#C2410C]">
-              All ({accounts.length})
-              <ChevronRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
-            </span>
-            <span className="text-[11px] text-slate-400">
-              · {includedCount} in total
-            </span>
-          </div>
-        </button>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenPopup(null)}
+            className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#C2410C] hover:underline cursor-pointer"
+          >
+            All ({accounts.length})
+          </button>
+          <span className="text-[11px] text-slate-400">
+            · {includedCount} in total
+          </span>
+        </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          {accounts.length > 2 && (
+          {!collapsed && accounts.length > 2 && (
             <div className="hidden sm:flex items-center gap-1 mr-0.5">
               <button
                 type="button"
@@ -149,12 +161,14 @@ export const AccountsCarousel = memo(function AccountsCarousel({
         </div>
       </div>
 
-      {/* Compact 2-up bank pop-up windows */}
-      <div
-        ref={scrollerRef}
-        onScroll={syncScrollState}
-        className="flex overflow-x-auto snap-x snap-mandatory gap-2 no-scrollbar pb-0.5 -mx-3 px-3 sm:mx-0 sm:px-0"
-      >
+      {!collapsed && (
+        <>
+          {/* Compact 2-up bank pop-up windows */}
+          <div
+            ref={scrollerRef}
+            onScroll={syncScrollState}
+            className="flex overflow-x-auto snap-x snap-mandatory gap-2 no-scrollbar pb-0.5 -mx-3 px-3 sm:mx-0 sm:px-0"
+          >
         {accounts.map((acc) => {
           const accEntries = entriesByAccount.get(acc.id) ?? [];
           const m = computeAccountMetrics(acc, accEntries);
@@ -296,6 +310,8 @@ export const AccountsCarousel = memo(function AccountsCarousel({
             />
           ))}
         </div>
+      )}
+        </>
       )}
     </section>
   );

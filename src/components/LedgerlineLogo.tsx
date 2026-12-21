@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, Ref } from 'react';
 
 interface LedgerlineLogoProps {
   /** Extends the horizontal arrow toward the right (reduced 62% reach) on the hero cover */
@@ -7,6 +7,10 @@ interface LedgerlineLogoProps {
   strokePx?: number;
   className?: string;
   style?: CSSProperties;
+  arrowRef?: Ref<HTMLSpanElement>;
+  arrowStyle?: CSSProperties;
+  shaftRef?: Ref<HTMLSpanElement>;
+  pathRef?: Ref<SVGPathElement>;
 }
 
 export function LedgerlineLogo({
@@ -14,6 +18,10 @@ export function LedgerlineLogo({
   strokePx = 2,
   className = '',
   style,
+  arrowRef,
+  arrowStyle,
+  shaftRef,
+  pathRef,
 }: LedgerlineLogoProps) {
   return (
     <span
@@ -45,10 +53,13 @@ export function LedgerlineLogo({
         </span>
 
         <span
+          ref={arrowRef}
           aria-hidden="true"
           className={`flex-1 flex items-center ${fullWidth ? 'w-[62%]' : 'w-full'}`}
+          style={arrowStyle}
         >
           <span
+            ref={shaftRef}
             className="flex-1 bg-current rounded-l-full -mr-[0.5px]"
             style={{ height: `${strokePx}px` }}
           />
@@ -59,6 +70,7 @@ export function LedgerlineLogo({
             style={{ height: 'max(5.5px, 0.11em)' }}
           >
             <path
+              ref={pathRef}
               d="M0 4 H6.8 M4.1 1.4 L6.8 4 L4.1 6.6"
               fill="none"
               stroke="currentColor"

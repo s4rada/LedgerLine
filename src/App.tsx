@@ -195,6 +195,33 @@ function BudgetWorkspace() {
   const transitionLockUntilRef = useRef<number>(0);
   const lastNonZeroScrollAtRef = useRef<number>(0);
 
+  // Morphing logo refs & metrics across Cover (Display 1) <-> Header (Display 2)
+  interface LogoMetrics {
+    x0: number;
+    y0: number;
+    w0: number;
+    h0: number;
+    coverArrowWidth: number;
+    x1: number;
+    y1: number;
+    w1: number;
+    h1: number;
+    headerArrowWidth: number;
+    scale1: number;
+  }
+  const coverLogoAnchorRef = useRef<HTMLDivElement | null>(null);
+  const coverArrowAnchorRef = useRef<HTMLSpanElement | null>(null);
+  const headerLogoAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const headerArrowAnchorRef = useRef<HTMLSpanElement | null>(null);
+  const headerExtraRef = useRef<HTMLDivElement | null>(null);
+  const morphLogoRef = useRef<HTMLDivElement | null>(null);
+  const morphArrowRef = useRef<HTMLSpanElement | null>(null);
+  const morphShaftRef = useRef<HTMLSpanElement | null>(null);
+  const morphPathRef = useRef<SVGPathElement | null>(null);
+  const morphSubtitleRef = useRef<HTMLSpanElement | null>(null);
+  const bottomCardSectionRef = useRef<HTMLElement | null>(null);
+  const logoMetricsRef = useRef<LogoMetrics | null>(null);
+
   const springPosRef = useRef<number>(0);
   const springVelRef = useRef<number>(0);
   const springTargetRef = useRef<number>(0);
@@ -223,6 +250,171 @@ function BudgetWorkspace() {
     return offset < 0 ? -damped : damped;
   };
 
+  const measureLogoPositions = (): LogoMetrics | null => {
+    const pageEl = page1Ref.current;
+    const coverEl = coverLogoAnchorRef.current;
+    const headerEl = headerLogoAnchorRef.current;
+    if (!pageEl || !coverEl || !headerEl) return null;
+
+    const pageRect = pageEl.getBoundingClientRect();
+    if (pageRect.height === 0 || pageRect.width === 0) return null;
+
+    const coverRect = coverEl.getBoundingClientRect();
+    const headerRect = headerEl.getBoundingClientRect();
+    if (coverRect.height === 0 || headerRect.height === 0) return null;
+
+    const coverArrowRect = coverArrowAnchorRef.current?.getBoundingClientRect();
+    const headerArrowRect = headerArrowAnchorRef.current?.getBoundingClientRect();
+
+    const pos = springPosRef.current;
+    const h = getViewportHeight();
+
+    const x0 = coverRect.left - pageRect.left;
+    const y0 = coverRect.top - pageRect.top - pos;
+    const w0 = coverRect.width;
+    const h0 = coverRect.height;
+    const coverArrowWidth = coverArrowRect ? coverArrowRect.width : 0;
+
+    const x1 = headerRect.left - pageRect.left;
+    const y1 = headerRect.top - pageRect.top - (pos + h);
+    const w1 = headerRect.width;
+    const h1 = headerRect.height;
+    const headerArrowWidth = headerArrowRect ? headerArrowRect.width : 0;
+
+    const scale1 = h0 > 0 ? h1 / h0 : 0.25;
+
+    const metrics: LogoMetrics = {
+      x0,
+      y0,
+      w0,
+      h0,
+      coverArrowWidth,
+      x1,
+      y1,
+      w1,
+      h1,
+      headerArrowWidth,
+      scale1,
+    };
+
+    logoMetricsRef.current = metrics;
+
+    if (morphLogoRef.current && w0 > 0) {
+      morphLogoRef.current.style.width = `${w0}px`;
+    }
+
+    return metrics;
+  };
+
+  const updateMorphLogo = (posPx: number) => {
+    const morphEl = morphLogoRef.current;
+    if (!morphEl) return;
+
+    let metrics = logoMetricsRef.current;
+    if (!metrics) {
+      metrics = measureLogoPositions();
+      if (!metrics) return;
+    }
+
+    const h = getViewportHeight();
+    if (h <= 0) return;
+
+    // t = 0 at Cover (posPx = 0), t = 1 at Home (posPx = -h)
+    const rawT = Math.max(0, Math.min(1, -posPx / h));
+    // Hermite smoothstep for silky natural acceleration/deceleration
+    const smoothT = rawT * rawT * (3 - 2 * rawT);
+
+    let curX: number;
+    let curY: number;
+    let curScale: number;
+
+    if (posPx > 0) {
+      // Rubberbanding down past Cover: stick with Cover 1:1
+      curX = metrics.x0;
+      curY = metrics.y0 + posPx;
+      curScale = 1;
+    } else if (posPx < -h) {
+      // Rubberbanding up past Home: stick with Header 1:1
+      curX = metrics.x1;
+      curY = metrics.y1 + (posPx + h);
+      curScale = metrics.scale1;
+    } else {
+      // Interpolating between Cover and Home
+      curX = metrics.x0 + (metrics.x1 - metrics.x0) * smoothT;
+      curY = metrics.y0 + (metrics.y1 - metrics.y0) * smoothT;
+      curScale = 1 + (metrics.scale1 - 1) * smoothT;
+    }
+
+    morphEl.style.opacity = '1';
+    morphEl.style.transform = `translate3d(${curX}px, ${curY}px, 0) scale(${curScale})`;
+
+    // Morph container width interpolation: contracts from wide cover width down to resting header button width
+    if (metrics.scale1 > 0 && metrics.w1 > 0 && metrics.w0 > 0) {
+      const targetUnscaledLogoW = metrics.w1 / metrics.scale1;
+      const curLogoW = metrics.w0 + (targetUnscaledLogoW - metrics.w0) * smoothT;
+      morphEl.style.width = `${curLogoW.toFixed(1)}px`;
+    }
+
+    // Arrow width interpolation: contracts from wide cover reach into compact header arrow
+    if (morphArrowRef.current && metrics.coverArrowWidth > 0 && metrics.headerArrowWidth > 0) {
+      const targetUnscaledArrowW = metrics.headerArrowWidth / metrics.scale1;
+      const curArrowW =
+        metrics.coverArrowWidth + (targetUnscaledArrowW - metrics.coverArrowWidth) * smoothT;
+      morphArrowRef.current.style.width = `${curArrowW}px`;
+    }
+
+    // Arrow stroke & path interpolation: smooth transition from 3.25px to 1.85px
+    if (morphShaftRef.current) {
+      const targetUnscaledShaftH = 1.85 / metrics.scale1;
+      const curShaftH = 3.25 + (targetUnscaledShaftH - 3.25) * smoothT;
+      morphShaftRef.current.style.height = `${curShaftH}px`;
+    }
+    if (morphPathRef.current) {
+      const curStroke = 3.25 + (1.85 - 3.25) * smoothT;
+      morphPathRef.current.setAttribute('stroke-width', curStroke.toFixed(2));
+    }
+
+    // Subtitle ("Track your finances"): fades out in the first 35% of scroll
+    if (morphSubtitleRef.current) {
+      const subOpacity = Math.max(0, 1 - rawT * 2.85);
+      morphSubtitleRef.current.style.opacity = subOpacity.toFixed(3);
+      morphSubtitleRef.current.style.transform = `translate3d(0, ${rawT * -8}px, 0)`;
+    }
+
+    // Bottom card section: shrinks down vertically as you scroll, consumed by neon orange
+    const bottomCardSection = bottomCardSectionRef.current;
+    if (bottomCardSection) {
+      let shrinkRatio = 1;
+      if (posPx < 0) {
+        // Scrolling from Cover (posPx = 0) towards Home (posPx = -h)
+        // Fully shrinks within the first 35% of the scroll so it never overlaps with the animating logo
+        const t = Math.min(1, Math.max(0, -posPx / (h * 0.35)));
+        shrinkRatio = 1 - t;
+      } else if (posPx > 0) {
+        // Pulling down past Cover (posPx > 0)
+        const t = Math.min(1, posPx / (h * 0.22));
+        shrinkRatio = 1 - t;
+      }
+
+      // Smooth Hermite curve
+      const smoothShrink = shrinkRatio * shrinkRatio * (3 - 2 * shrinkRatio);
+
+      if (smoothShrink >= 0.999) {
+        bottomCardSection.style.transform = 'none';
+        bottomCardSection.style.opacity = '1';
+        bottomCardSection.style.pointerEvents = 'auto';
+      } else if (smoothShrink <= 0.001) {
+        bottomCardSection.style.transform = 'scaleY(0)';
+        bottomCardSection.style.opacity = '0';
+        bottomCardSection.style.pointerEvents = 'none';
+      } else {
+        bottomCardSection.style.transform = `scaleY(${smoothShrink.toFixed(4)}) translate3d(0, ${((1 - smoothShrink) * 20).toFixed(1)}px, 0)`;
+        bottomCardSection.style.opacity = Math.max(0, (smoothShrink - 0.05) / 0.95).toFixed(3);
+        bottomCardSection.style.pointerEvents = smoothShrink < 0.2 ? 'none' : 'auto';
+      }
+    }
+  };
+
   const paintTrack = (posPx: number, velPx: number) => {
     const track = verticalTrackRef.current;
     if (!track) return;
@@ -233,6 +425,8 @@ function BudgetWorkspace() {
       stretch === 1
         ? `translate3d(0, ${posPx}px, 0)`
         : `translate3d(0, ${posPx}px, 0) scaleY(${stretch})`;
+
+    updateMorphLogo(posPx);
   };
 
   const stopSpring = () => {
@@ -309,6 +503,8 @@ function BudgetWorkspace() {
       return;
     }
 
+    measureLogoPositions();
+
     const h = getViewportHeight();
     const target = homeMode === 'expanded' ? -h : 0;
 
@@ -323,6 +519,11 @@ function BudgetWorkspace() {
       launchSpring(target);
     }
 
+    const rafId = window.requestAnimationFrame(() => {
+      measureLogoPositions();
+      paintTrack(springPosRef.current, 0);
+    });
+
     if (homeMode === 'expanded') {
       if (homeMainRef.current) {
         homeMainRef.current.scrollTop = 0;
@@ -333,13 +534,18 @@ function BudgetWorkspace() {
           homeMainRef.current.scrollTop = 0;
         }
       }, 480);
-      return () => window.clearTimeout(timer);
+      return () => {
+        window.clearTimeout(timer);
+        window.cancelAnimationFrame(rafId);
+      };
     }
+    return () => window.cancelAnimationFrame(rafId);
   }, [homeMode, isHomeViewportVisible]);
 
   useEffect(() => {
     if (!isHomeViewportVisible || !page1Ref.current) return;
     const observer = new ResizeObserver(() => {
+      measureLogoPositions();
       if (isDraggingVerticalRef.current || springRafRef.current !== null) return;
       const h = getViewportHeight();
       const target = homeMode === 'expanded' ? -h : 0;
@@ -1273,12 +1479,52 @@ function BudgetWorkspace() {
                 background: 'linear-gradient(to bottom, #FF5500 50%, #F6F7F9 50%)',
               }}
             >
+              {/* Morphing Shared Logo: continuous transform between Cover & Header */}
+              <div
+                ref={morphLogoRef}
+                onClick={handleBrandClick}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleBrandClick();
+                  }
+                }}
+                title={homeMode === 'split' ? 'Expand Home dashboard' : 'Return to 3/4 Ledgerline cover'}
+                className="absolute top-0 left-0 z-30 cursor-pointer select-none text-white pointer-events-auto flex flex-col items-start"
+                style={{
+                  transformOrigin: 'top left',
+                  willChange: 'transform',
+                  opacity: 0,
+                }}
+              >
+                <LedgerlineLogo
+                  fullWidth
+                  strokePx={3.25}
+                  arrowRef={morphArrowRef}
+                  shaftRef={morphShaftRef}
+                  pathRef={morphPathRef}
+                  className="text-white"
+                  style={{
+                    fontSize: 'clamp(2.05rem, 9.6vw, 7.2rem)',
+                  }}
+                />
+                <span
+                  ref={morphSubtitleRef}
+                  className="mt-2.5 text-[10px] font-medium uppercase no-underline text-white/90 tracking-wide pointer-events-none"
+                  style={{ willChange: 'opacity, transform' }}
+                >
+                  Track your finances
+                </span>
+              </div>
+
               <div
                 ref={verticalTrackRef}
                 className="w-full h-[200%] flex flex-col will-change-transform origin-center"
               >
                 {/* DISPLAY 1: 3/4 Cover + 1/4 Budget/Total Card */}
-                <div className="h-1/2 w-full shrink-0 flex flex-col overflow-hidden touch-pan-x">
+                <div className="h-1/2 w-full shrink-0 flex flex-col overflow-hidden touch-pan-x bg-[#FF5500]">
                   {/* TOP 3/4: Neon Orange Ledgerline Face */}
                   <div className="h-[75%] min-h-0 w-full bg-[#FF5500] relative flex flex-col overflow-hidden">
                     <div className="flex items-center justify-end gap-2 px-4 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pt-[calc(1rem+env(safe-area-inset-top))] shrink-0">
@@ -1299,22 +1545,36 @@ function BudgetWorkspace() {
                       onClick={() => setHomeMode('expanded')}
                       className="flex-1 min-h-0 w-full overflow-hidden hover:bg-[#F55200]/40 active:bg-[#E64D00]/40 transition-colors flex flex-col items-start justify-end px-5 sm:px-10 pb-6 sm:pb-9 text-left cursor-pointer select-none"
                     >
-                      <LedgerlineLogo
-                        fullWidth
-                        strokePx={3.25}
-                        className="text-white"
-                        style={{
-                          fontSize: 'clamp(2.05rem, 9.6vw, 7.2rem)',
-                        }}
-                      />
-                      <span className="mt-2.5 text-[10px] font-medium uppercase no-underline text-white/90 tracking-wide">
+                      <div
+                        ref={coverLogoAnchorRef}
+                        className="opacity-0 pointer-events-none w-full"
+                        aria-hidden="true"
+                      >
+                        <LedgerlineLogo
+                          fullWidth
+                          strokePx={3.25}
+                          arrowRef={coverArrowAnchorRef}
+                          className="text-white"
+                          style={{
+                            fontSize: 'clamp(2.05rem, 9.6vw, 7.2rem)',
+                          }}
+                        />
+                      </div>
+                      <span className="opacity-0 pointer-events-none mt-2.5 text-[10px] font-medium uppercase no-underline text-white/90 tracking-wide">
                         Track your finances
                       </span>
                     </button>
                   </div>
 
                   {/* BOTTOM 1/4: Horizontally scrollable card (Default = Budget, Swipe Right = Total) */}
-                  <section className="h-[25%] min-h-0 w-full bg-white border-t border-slate-200 flex flex-col justify-center overflow-hidden relative">
+                  <section
+                    ref={bottomCardSectionRef}
+                    className="h-[25%] min-h-0 w-full bg-white border-t border-slate-200 flex flex-col justify-center overflow-hidden relative"
+                    style={{
+                      transformOrigin: 'bottom center',
+                      willChange: 'transform, opacity',
+                    }}
+                  >
                     {dataError && (
                       <div className="mx-4 sm:mx-10 mt-1.5 bg-red-50 border border-red-200 rounded-lg px-3 py-1 text-[11px] text-red-800 truncate shrink-0">
                         {dataError.toLowerCase().includes('quota exceeded')
@@ -1633,17 +1893,19 @@ function BudgetWorkspace() {
                     <div className="h-11 sm:h-12 flex items-center justify-between gap-2.5">
                       <div className="flex items-center gap-2 min-w-0">
                         <button
+                          ref={headerLogoAnchorRef}
                           type="button"
                           onClick={handleBrandClick}
                           title="Return to 3/4 Ledgerline cover"
-                          className="text-white hover:text-white/90 transition-colors shrink-0 cursor-pointer"
+                          className="opacity-0 pointer-events-none text-white shrink-0 select-none"
+                          aria-hidden="true"
                         >
-                          <LedgerlineLogo strokePx={1.85} className="text-[15px] sm:text-[17px]" />
+                          <LedgerlineLogo
+                            strokePx={1.85}
+                            arrowRef={headerArrowAnchorRef}
+                            className="text-[15px] sm:text-[17px]"
+                          />
                         </button>
-                        <span className="hidden sm:inline text-white/50">/</span>
-                        <span className="hidden sm:inline text-[11px] font-medium text-white/90 truncate whitespace-nowrap">
-                          Home · {scopeLabel}
-                        </span>
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">

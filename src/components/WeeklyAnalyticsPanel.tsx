@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import {
   Bar,
   BarChart,
@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, ChevronRight } from 'lucide-react';
 import type { Account, CurrencyCode, LedgerEntry } from '../types/budget';
 import { buildWeeklyAnalytics, formatMoney } from '../lib/format';
 
@@ -32,6 +32,8 @@ export function WeeklyAnalyticsPanel({
     [scopedAccounts, entries],
   );
 
+  const [collapsed, setCollapsed] = useState(true);
+
   const thisWeek = weeks[weeks.length - 1] ?? {
     weekStartIso: '',
     label: 'This wk',
@@ -46,19 +48,34 @@ export function WeeklyAnalyticsPanel({
 
   return (
     <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-3">
-      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 pb-2 border-b border-slate-100">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">Weekly Change</h2>
-          <p className="text-[11px] text-slate-500">
-            Weekly gains & drops · {scopeLabel}
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setCollapsed(!collapsed)}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Expand weekly change section' : 'Collapse weekly change section'}
+          className="flex items-center gap-1.5 min-w-0 text-left group cursor-pointer"
+        >
+          <ChevronRight
+            className={`w-4 h-4 text-[#FF5500] transition-transform duration-200 ${
+              collapsed ? '' : 'rotate-90'
+            }`}
+          />
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Weekly Change</h2>
+            <p className="text-[11px] text-slate-500">
+              Weekly gains & drops · {scopeLabel}
+            </p>
+          </div>
+        </button>
         <span className="text-[11px] text-slate-500 whitespace-nowrap">
           {thisWeek.rangeLabel}
         </span>
       </div>
 
-      {/* This week 3-stat strip */}
+      {!collapsed && (
+        <>
+          {/* This week 3-stat strip */}
       <div className="grid grid-cols-3 gap-2.5">
         <div className="min-w-0">
           <p className="text-[10px] sm:text-[11px] text-slate-500 mb-0.5 truncate">This wk net</p>
@@ -199,6 +216,8 @@ export function WeeklyAnalyticsPanel({
           </tbody>
         </table>
       </div>
+        </>
+      )}
     </section>
   );
 }
