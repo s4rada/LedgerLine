@@ -4,9 +4,10 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
+  orderBy,
   query,
-  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -106,31 +107,74 @@ export function subscribeEntries(
   onError: (err: Error) => void,
 ): Unsubscribe {
   const path = `users/${uid}/entries`;
-  const q = query(collection(db, path), where('userId', '==', uid), limit(500));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: LedgerEntry[] = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<LedgerEntry, 'id'>),
-      }));
-      items.sort((a, b) => {
-        const dateCmp = b.entryDate.localeCompare(a.entryDate);
-        if (dateCmp !== 0) return dateCmp;
-        const tA = a.createdAt?.toMillis?.() ?? 0;
-        const tB = b.createdAt?.toMillis?.() ?? 0;
-        return tB - tA;
-      });
-      onData(items);
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, path);
-      } catch (wrapped) {
-        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
-    },
-  );
+  let activeUnsub: Unsubscribe | null = null;
+  let cancelled = false;
+
+  const sortEntries = (items: LedgerEntry[], pendingIds: Set<string>) => {
+    items.sort((a, b) => {
+      const dateCmp = b.entryDate.localeCompare(a.entryDate);
+      if (dateCmp !== 0) return dateCmp;
+      const tA = pendingIds.has(a.id) ? Number.MAX_SAFE_INTEGER : (a.createdAt?.toMillis?.() ?? 0);
+      const tB = pendingIds.has(b.id) ? Number.MAX_SAFE_INTEGER : (b.createdAt?.toMillis?.() ?? 0);
+      return tB - tA;
+    });
+    return items;
+  };
+
+  const attach = (useOrderedQuery: boolean) => {
+    if (cancelled) return;
+    const q = useOrderedQuery
+      ? query(
+          collection(db, path),
+          where('userId', '==', uid),
+          orderBy('entryDate', 'desc'),
+          limit(500),
+        )
+      : query(collection(db, path), where('userId', '==', uid), limit(500));
+
+    activeUnsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const pendingIds = new Set<string>();
+        const items: LedgerEntry[] = snapshot.docs.map((d) => {
+          const data = d.data() as Omit<LedgerEntry, 'id'>;
+          if (d.metadata.hasPendingWrites && !data.createdAt) {
+            pendingIds.add(d.id);
+          }
+          return {
+            id: d.id,
+            ...data,
+          };
+        });
+        onData(sortEntries(items, pendingIds));
+      },
+      (error) => {
+        // Fallback gracefully if a composite index is not yet built on this database
+        const msg = error instanceof Error ? error.message : String(error);
+        const code = (error as { code?: string })?.code ?? '';
+        if (
+          useOrderedQuery &&
+          (code === 'failed-precondition' || msg.toLowerCase().includes('requires an index'))
+        ) {
+          activeUnsub?.();
+          attach(false);
+          return;
+        }
+        try {
+          handleFirestoreError(error, OperationType.LIST, path);
+        } catch (wrapped) {
+          onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      },
+    );
+  };
+
+  attach(true);
+
+  return () => {
+    cancelled = true;
+    activeUnsub?.();
+  };
 }
 
 export interface CreateAccountInput {
@@ -312,12 +356,28 @@ export interface LoggedEntryResult {
   accountId: string;
   kind: 'purchase' | 'income';
   amount: number; // signed delta
+  previousBalance: number;
+  resultingBalance: number;
   category: string;
   note: string;
   entryDate: string;
 }
 
-export async function logEntry(uid: string, input: LogEntryInput): Promise<LoggedEntryResult> {
+export interface QueuedLogEntry {
+  result: LoggedEntryResult;
+  commit: Promise<void>;
+}
+
+/**
+ * Validates and queues an atomic writeBatch (account balance increment + entry create).
+ * Applies optimistically to local Firestore cache the instant batch.commit() is invoked,
+ * so the UI reflects the change immediately without waiting for a server round-trip.
+ */
+export function queueLogEntry(
+  uid: string,
+  input: LogEntryInput,
+  knownAccount: Pick<Account, 'currentBalance' | 'includeInTotal'>,
+): QueuedLogEntry {
   const positiveAmount = sanitizeNumber(input.amount, 0.01, VALIDATION_LIMITS.MAX_AMOUNT, 'Amount');
   const signedDelta = input.kind === 'purchase' ? -positiveAmount : positiveAmount;
   const category = input.category.trim().slice(0, VALIDATION_LIMITS.CATEGORY_MAX) || 'Other';
@@ -326,54 +386,75 @@ export async function logEntry(uid: string, input: LogEntryInput): Promise<Logge
     ? input.entryDate
     : todayIsoDate();
 
+  const previousBalance = roundMoney(knownAccount.currentBalance);
+  const resultingBalance = sanitizeNumber(
+    previousBalance + signedDelta,
+    VALIDATION_LIMITS.MIN_AMOUNT,
+    VALIDATION_LIMITS.MAX_AMOUNT,
+    'Resulting balance',
+  );
+
   const entryId = makeId('ent');
   const accountRef = doc(db, 'users', uid, 'accounts', input.accountId);
   const entryRef = doc(db, 'users', uid, 'entries', entryId);
 
-  try {
-    await runTransaction(db, async (tx) => {
-      const accSnap = await tx.get(accountRef);
-      if (!accSnap.exists()) {
-        throw new Error('Selected account no longer exists.');
-      }
-      const accData = accSnap.data() as Omit<Account, 'id'>;
-      const previousBalance = roundMoney(accData.currentBalance);
-      const resultingBalance = sanitizeNumber(
-        previousBalance + signedDelta,
-        VALIDATION_LIMITS.MIN_AMOUNT,
-        VALIDATION_LIMITS.MAX_AMOUNT,
-        'Resulting balance',
-      );
-      tx.update(accountRef, {
-        currentBalance: resultingBalance,
-        includeInTotal: accData.includeInTotal !== false,
-        updatedAt: serverTimestamp(),
-      });
-      tx.set(entryRef, {
-        userId: uid,
-        accountId: input.accountId,
-        kind: input.kind as EntryKind,
-        amount: signedDelta,
-        previousBalance,
-        resultingBalance,
-        category,
-        note,
-        entryDate,
-        createdAt: serverTimestamp(),
-      });
-    });
-    return {
+  const batch = writeBatch(db);
+  const accountUpdate: Record<string, unknown> = {
+    currentBalance: increment(signedDelta),
+    updatedAt: serverTimestamp(),
+  };
+  if (knownAccount.includeInTotal === undefined) {
+    accountUpdate.includeInTotal = true;
+  }
+  batch.update(accountRef, accountUpdate);
+  batch.set(entryRef, {
+    userId: uid,
+    accountId: input.accountId,
+    kind: input.kind as EntryKind,
+    amount: signedDelta,
+    previousBalance,
+    resultingBalance,
+    category,
+    note,
+    entryDate,
+    createdAt: serverTimestamp(),
+  });
+
+  const commit = batch.commit().catch((error) => {
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/entries/${entryId}`);
+  });
+
+  return {
+    result: {
       id: entryId,
       accountId: input.accountId,
       kind: input.kind,
       amount: signedDelta,
+      previousBalance,
+      resultingBalance,
       category,
       note,
       entryDate,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/entries/${entryId}`);
+    },
+    commit,
+  };
+}
+
+export async function logEntry(
+  uid: string,
+  input: LogEntryInput,
+  knownAccount?: Pick<Account, 'currentBalance' | 'includeInTotal'>,
+): Promise<LoggedEntryResult> {
+  let accountData = knownAccount;
+  if (!accountData) {
+    const snap = await getDoc(doc(db, 'users', uid, 'accounts', input.accountId));
+    if (!snap.exists()) throw new Error('Selected account no longer exists.');
+    const raw = snap.data() as Omit<Account, 'id'>;
+    accountData = { currentBalance: raw.currentBalance, includeInTotal: raw.includeInTotal };
   }
+  const { result, commit } = queueLogEntry(uid, input, accountData);
+  await commit;
+  return result;
 }
 
 export interface SetBalanceDirectInput {
@@ -383,10 +464,22 @@ export interface SetBalanceDirectInput {
   entryDate: string;
 }
 
-export async function setAccountBalanceDirect(
+export interface QueuedBalanceUpdate {
+  changed: boolean;
+  entryId?: string;
+  previousBalance: number;
+  newBalance: number;
+  delta: number;
+  note: string;
+  entryDate: string;
+  commit: Promise<void>;
+}
+
+export function queueAccountBalanceDirect(
   uid: string,
   input: SetBalanceDirectInput,
-): Promise<boolean> {
+  knownAccount: Pick<Account, 'currentBalance' | 'includeInTotal'>,
+): QueuedBalanceUpdate {
   const newBalance = sanitizeNumber(
     input.newBalance,
     VALIDATION_LIMITS.MIN_AMOUNT,
@@ -398,77 +491,112 @@ export async function setAccountBalanceDirect(
     ? input.entryDate
     : todayIsoDate();
 
+  const previousBalance = roundMoney(knownAccount.currentBalance);
+  const delta = roundMoney(newBalance - previousBalance);
+  if (Math.abs(delta) < 0.005) {
+    return {
+      changed: false,
+      previousBalance,
+      newBalance,
+      delta: 0,
+      note,
+      entryDate,
+      commit: Promise.resolve(),
+    };
+  }
+
   const entryId = makeId('adj');
   const accountRef = doc(db, 'users', uid, 'accounts', input.accountId);
   const entryRef = doc(db, 'users', uid, 'entries', entryId);
 
-  let changed = false;
-  try {
-    await runTransaction(db, async (tx) => {
-      const accSnap = await tx.get(accountRef);
-      if (!accSnap.exists()) {
-        throw new Error('Account no longer exists.');
-      }
-      const accData = accSnap.data() as Omit<Account, 'id'>;
-      const previousBalance = roundMoney(accData.currentBalance);
-      const delta = roundMoney(newBalance - previousBalance);
-      if (Math.abs(delta) < 0.005) {
-        return;
-      }
-      changed = true;
-      tx.update(accountRef, {
-        currentBalance: newBalance,
-        includeInTotal: accData.includeInTotal !== false,
-        updatedAt: serverTimestamp(),
-      });
-      tx.set(entryRef, {
-        userId: uid,
-        accountId: input.accountId,
-        kind: 'adjustment' as EntryKind,
-        amount: delta,
-        previousBalance,
-        resultingBalance: newBalance,
-        category: 'Balance Update',
-        note,
-        entryDate,
-        createdAt: serverTimestamp(),
-      });
-    });
-    return changed;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/accounts/${input.accountId}`);
+  const batch = writeBatch(db);
+  const accountUpdate: Record<string, unknown> = {
+    currentBalance: newBalance,
+    updatedAt: serverTimestamp(),
+  };
+  if (knownAccount.includeInTotal === undefined) {
+    accountUpdate.includeInTotal = true;
   }
+  batch.update(accountRef, accountUpdate);
+  batch.set(entryRef, {
+    userId: uid,
+    accountId: input.accountId,
+    kind: 'adjustment' as EntryKind,
+    amount: delta,
+    previousBalance,
+    resultingBalance: newBalance,
+    category: 'Balance Update',
+    note,
+    entryDate,
+    createdAt: serverTimestamp(),
+  });
+
+  const commit = batch.commit().catch((error) => {
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/accounts/${input.accountId}`);
+  });
+
+  return {
+    changed: true,
+    entryId,
+    previousBalance,
+    newBalance,
+    delta,
+    note,
+    entryDate,
+    commit,
+  };
+}
+
+export async function setAccountBalanceDirect(
+  uid: string,
+  input: SetBalanceDirectInput,
+  knownAccount?: Pick<Account, 'currentBalance' | 'includeInTotal'>,
+): Promise<boolean> {
+  let accountData = knownAccount;
+  if (!accountData) {
+    const snap = await getDoc(doc(db, 'users', uid, 'accounts', input.accountId));
+    if (!snap.exists()) throw new Error('Account no longer exists.');
+    const raw = snap.data() as Omit<Account, 'id'>;
+    accountData = { currentBalance: raw.currentBalance, includeInTotal: raw.includeInTotal };
+  }
+  const queued = queueAccountBalanceDirect(uid, input, accountData);
+  await queued.commit;
+  return queued.changed;
+}
+
+export function queueDeleteEntryAndRevertBalance(
+  uid: string,
+  entry: LedgerEntry,
+  accountExistsInCache = true,
+): Promise<void> {
+  const accountRef = doc(db, 'users', uid, 'accounts', entry.accountId);
+  const entryRef = doc(db, 'users', uid, 'entries', entry.id);
+
+  const batch = writeBatch(db);
+  if (accountExistsInCache) {
+    batch.update(accountRef, {
+      currentBalance: increment(-entry.amount),
+      updatedAt: serverTimestamp(),
+    });
+  }
+  batch.delete(entryRef);
+
+  return batch.commit().catch((error) => {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}/entries/${entry.id}`);
+  });
 }
 
 export async function deleteEntryAndRevertBalance(
   uid: string,
   entry: LedgerEntry,
+  accountExistsInCache?: boolean,
 ): Promise<void> {
-  const accountRef = doc(db, 'users', uid, 'accounts', entry.accountId);
-  const entryRef = doc(db, 'users', uid, 'entries', entry.id);
-
-  try {
-    await runTransaction(db, async (tx) => {
-      const accSnap = await tx.get(accountRef);
-      if (accSnap.exists()) {
-        const accData = accSnap.data() as Omit<Account, 'id'>;
-        const reverted = sanitizeNumber(
-          roundMoney(accData.currentBalance - entry.amount),
-          VALIDATION_LIMITS.MIN_AMOUNT,
-          VALIDATION_LIMITS.MAX_AMOUNT,
-          'Reverted balance',
-        );
-        tx.update(accountRef, {
-          currentBalance: reverted,
-          includeInTotal: accData.includeInTotal !== false,
-          updatedAt: serverTimestamp(),
-        });
-      }
-      tx.delete(entryRef);
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `users/${uid}/entries/${entry.id}`);
+  let existsFlag = accountExistsInCache;
+  if (existsFlag === undefined) {
+    const snap = await getDoc(doc(db, 'users', uid, 'accounts', entry.accountId));
+    existsFlag = snap.exists();
   }
+  await queueDeleteEntryAndRevertBalance(uid, entry, existsFlag);
 }
 
 function isoDaysAgo(days: number): string {
@@ -647,17 +775,24 @@ export function subscribeBudgets(
   return onSnapshot(
     q,
     (snapshot) => {
-      const items: TimeBudget[] = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<TimeBudget, 'id'>),
-      }));
+      const pendingIds = new Set<string>();
+      const items: TimeBudget[] = snapshot.docs.map((d) => {
+        const data = d.data() as Omit<TimeBudget, 'id'>;
+        if (d.metadata.hasPendingWrites && !data.createdAt) {
+          pendingIds.add(d.id);
+        }
+        return {
+          id: d.id,
+          ...data,
+        };
+      });
       items.sort((a, b) => {
         const endCmp = b.endDate.localeCompare(a.endDate);
         if (endCmp !== 0) return endCmp;
         const startCmp = b.startDate.localeCompare(a.startDate);
         if (startCmp !== 0) return startCmp;
-        const tA = a.createdAt?.toMillis?.() ?? 0;
-        const tB = b.createdAt?.toMillis?.() ?? 0;
+        const tA = pendingIds.has(a.id) ? Number.MAX_SAFE_INTEGER : (a.createdAt?.toMillis?.() ?? 0);
+        const tB = pendingIds.has(b.id) ? Number.MAX_SAFE_INTEGER : (b.createdAt?.toMillis?.() ?? 0);
         return tB - tA;
       });
       onData(items);

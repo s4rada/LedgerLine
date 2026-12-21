@@ -2,21 +2,34 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
   doc,
+  enableNetwork,
   getDocFromServer,
   getFirestore,
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  persistentSingleTabManager,
   type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
+function isMobileOrStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  const isStandalone =
+    Boolean(nav.standalone) || window.matchMedia?.('(display-mode: standalone)').matches;
+  const isMobile = /iPhone|iPad|iPod|Android/i.test(nav.userAgent || '');
+  return isStandalone || isMobile;
+}
 function createDb(): Firestore {
   try {
+    const tabManager = isMobileOrStandalonePwa()
+      ? persistentSingleTabManager({ forceOwnership: true })
+      : persistentMultipleTabManager();
     return initializeFirestore(
       app,
-      { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) },
+      { localCache: persistentLocalCache({ tabManager }) },
       firebaseConfig.firestoreDatabaseId,
     );
   } catch {
@@ -25,6 +38,14 @@ function createDb(): Firestore {
 }
 export const db = createDb();
 export const auth = getAuth(app);
+
+export async function wakeFirestoreNetwork(): Promise<void> {
+  try {
+    await enableNetwork(db);
+  } catch {
+    // Non-fatal: Firestore retries automatically when connectivity returns
+  }
+}
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 

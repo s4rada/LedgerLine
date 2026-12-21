@@ -23,7 +23,7 @@ import {
   Sparkles,
   Wallet,
 } from 'lucide-react';
-import { auth, googleProvider } from './lib/firebase';
+import { auth, googleProvider, wakeFirestoreNetwork } from './lib/firebase';
 import {
   clearLastUsedAccountId,
   clearSummaryCache,
@@ -43,10 +43,11 @@ import {
   deleteBudget,
   deleteEntryAndRevertBalance,
   ensureUserPreferences,
-  logEntry,
+  queueAccountBalanceDirect,
+  queueDeleteEntryAndRevertBalance,
+  queueLogEntry,
   resetAllUserData,
   seedSampleBudgetData,
-  setAccountBalanceDirect,
   setBudgetStatus,
   subscribeAccounts,
   subscribeBudgets,
@@ -153,6 +154,11 @@ function BudgetWorkspace() {
   const [budgets, setBudgets] = useState<TimeBudget[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [resyncNonce, setResyncNonce] = useState(0);
+  const prevUidRef = useRef<string | null>(null);
+  const hiddenAtRef = useRef<number | null>(null);
+  const dataErrorRef = useRef<string | null>(null);
+  dataErrorRef.current = dataError;
 
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [analyticsView, setAnalyticsView] = useState<'overview' | 'activity'>('overview');
@@ -872,8 +878,56 @@ function BudgetWorkspace() {
 
   const uid = user?.uid ?? null;
 
+  // Recover stalled live listeners automatically when resuming from background or coming back online
+  useEffect(() => {
+    if (!uid) return;
+
+    const triggerResync = (force: boolean) => {
+      void wakeFirestoreNetwork();
+      if (force || dataErrorRef.current !== null) {
+        setResyncNonce((n) => n + 1);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAtRef.current = Date.now();
+        return;
+      }
+      const hiddenForMs = hiddenAtRef.current ? Date.now() - hiddenAtRef.current : 0;
+      hiddenAtRef.current = null;
+      // Re-attach live listeners if backgrounded >= 45s (prevents iOS Safari/PWA silent socket stalls)
+      if (hiddenForMs >= 45_000 || dataErrorRef.current !== null) {
+        triggerResync(true);
+      } else {
+        void wakeFirestoreNetwork();
+      }
+    };
+
+    const onOnline = () => {
+      triggerResync(true);
+    };
+
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        triggerResync(true);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('pageshow', onPageShow);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [uid]);
+
   useEffect(() => {
     if (!authReady || !uid) {
+      prevUidRef.current = null;
       setAccounts([]);
       setEntries([]);
       setBudgets([]);
@@ -882,25 +936,30 @@ function BudgetWorkspace() {
     }
 
     let cancelled = false;
-    setDataLoading(true);
-    setDataError(null);
+    const isInitialForUser = prevUidRef.current !== uid;
+    prevUidRef.current = uid;
 
-    ensureUserPreferences(uid)
-      .then((prefs) => {
-        if (cancelled) return;
-        setCurrency(prefs.currency);
-        setSeededDemo(prefs.seededDemo);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setDataError(err instanceof Error ? err.message : 'Unable to load preferences.');
-      });
+    if (isInitialForUser) {
+      setDataLoading(true);
+      setDataError(null);
+      ensureUserPreferences(uid)
+        .then((prefs) => {
+          if (cancelled) return;
+          setCurrency(prefs.currency);
+          setSeededDemo(prefs.seededDemo);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setDataError(err instanceof Error ? err.message : 'Unable to load preferences.');
+        });
+    }
 
     let accountsLoaded = false;
     let entriesLoaded = false;
     const checkDone = () => {
       if (accountsLoaded && entriesLoaded && !cancelled) {
         setDataLoading(false);
+        setDataError(null);
       }
     };
 
@@ -952,7 +1011,7 @@ function BudgetWorkspace() {
       unsubEntries();
       unsubBudgets();
     };
-  }, [authReady, uid]);
+  }, [authReady, uid, resyncNonce]);
 
   useEffect(() => {
     if (selectedAccountId !== 'all' && !accounts.some((a) => a.id === selectedAccountId)) {
@@ -1141,9 +1200,7 @@ function BudgetWorkspace() {
     await deleteAccountWithEntries(uid, accountId);
   };
 
-  const handleLogEntry = async (input: LogEntryInput) => {
-    if (!uid) return;
-    const saved = await logEntry(uid, input);
+  const showSavedToast = (saved: LoggedEntryResult) => {
     setLastSavedToast(saved);
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
@@ -1151,6 +1208,61 @@ function BudgetWorkspace() {
     toastTimerRef.current = window.setTimeout(() => {
       setLastSavedToast(null);
     }, 5000);
+  };
+
+  const handleLogEntry = async (input: LogEntryInput) => {
+    if (!uid) return;
+    const targetAccount = accounts.find((a) => a.id === input.accountId);
+    if (!targetAccount) {
+      throw new Error('Selected account no longer exists.');
+    }
+
+    const { result, commit } = queueLogEntry(uid, input, {
+      currentBalance: targetAccount.currentBalance,
+      includeInTotal: targetAccount.includeInTotal,
+    });
+
+    const optimisticEntry: LedgerEntry = {
+      id: result.id,
+      userId: uid,
+      accountId: result.accountId,
+      kind: result.kind,
+      amount: result.amount,
+      previousBalance: result.previousBalance,
+      resultingBalance: result.resultingBalance,
+      category: result.category,
+      note: result.note,
+      entryDate: result.entryDate,
+      createdAt: null as unknown as LedgerEntry['createdAt'],
+    };
+
+    // Instant local UI update before server acknowledgment
+    setAccounts((prev) =>
+      prev.map((a) =>
+        a.id === input.accountId ? { ...a, currentBalance: result.resultingBalance } : a,
+      ),
+    );
+    setEntries((prev) => {
+      if (prev.some((e) => e.id === optimisticEntry.id)) return prev;
+      const next = [optimisticEntry, ...prev];
+      next.sort((a, b) => {
+        const cmp = b.entryDate.localeCompare(a.entryDate);
+        if (cmp !== 0) return cmp;
+        if (a.id === optimisticEntry.id) return -1;
+        if (b.id === optimisticEntry.id) return 1;
+        return (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
+      });
+      return next;
+    });
+    showSavedToast(result);
+
+    // Sync to server in the background; surface error and resync to authoritative state if rejected
+    void commit.catch((err) => {
+      setEntries((prev) => prev.filter((e) => e.id !== result.id));
+      setLastSavedToast((prev) => (prev?.id === result.id ? null : prev));
+      setDataError(err instanceof Error ? err.message : 'Could not save entry.');
+      setResyncNonce((n) => n + 1);
+    });
   };
 
   const handleUndoLastSaved = async () => {
@@ -1161,27 +1273,105 @@ function BudgetWorkspace() {
       window.clearTimeout(toastTimerRef.current);
     }
     const existing = entries.find((e) => e.id === target.id);
-    if (existing) {
-      await deleteEntryAndRevertBalance(uid, existing);
-    } else {
-      await deleteEntryAndRevertBalance(uid, {
-        ...target,
-        userId: uid,
-        previousBalance: 0,
-        resultingBalance: 0,
-        createdAt: null as unknown as LedgerEntry['createdAt'],
-      });
+    const entryToDelete: LedgerEntry = existing ?? {
+      ...target,
+      userId: uid,
+      createdAt: null as unknown as LedgerEntry['createdAt'],
+    };
+    const accountExistsInCache = accounts.some((a) => a.id === entryToDelete.accountId);
+
+    // Instant local revert
+    setEntries((prev) => prev.filter((e) => e.id !== entryToDelete.id));
+    if (accountExistsInCache) {
+      setAccounts((prev) =>
+        prev.map((a) =>
+          a.id === entryToDelete.accountId
+            ? { ...a, currentBalance: roundMoney(a.currentBalance - entryToDelete.amount) }
+            : a,
+        ),
+      );
     }
+
+    const commit = existing
+      ? queueDeleteEntryAndRevertBalance(uid, entryToDelete, accountExistsInCache)
+      : deleteEntryAndRevertBalance(uid, entryToDelete, accountExistsInCache);
+
+    void commit.catch((err) => {
+      setDataError(err instanceof Error ? err.message : 'Could not undo entry.');
+      setResyncNonce((n) => n + 1);
+    });
   };
 
   const handleDirectBalance = async (input: SetBalanceDirectInput) => {
     if (!uid) return;
-    await setAccountBalanceDirect(uid, input);
+    const targetAccount = accounts.find((a) => a.id === input.accountId);
+    if (!targetAccount) {
+      throw new Error('Account no longer exists.');
+    }
+    const queued = queueAccountBalanceDirect(uid, input, {
+      currentBalance: targetAccount.currentBalance,
+      includeInTotal: targetAccount.includeInTotal,
+    });
+    if (!queued.changed || !queued.entryId) return;
+
+    const optimisticEntry: LedgerEntry = {
+      id: queued.entryId,
+      userId: uid,
+      accountId: input.accountId,
+      kind: 'adjustment',
+      amount: queued.delta,
+      previousBalance: queued.previousBalance,
+      resultingBalance: queued.newBalance,
+      category: 'Balance Update',
+      note: queued.note,
+      entryDate: queued.entryDate,
+      createdAt: null as unknown as LedgerEntry['createdAt'],
+    };
+
+    setAccounts((prev) =>
+      prev.map((a) =>
+        a.id === input.accountId ? { ...a, currentBalance: queued.newBalance } : a,
+      ),
+    );
+    setEntries((prev) => {
+      if (prev.some((e) => e.id === optimisticEntry.id)) return prev;
+      const next = [optimisticEntry, ...prev];
+      next.sort((a, b) => {
+        const cmp = b.entryDate.localeCompare(a.entryDate);
+        if (cmp !== 0) return cmp;
+        if (a.id === optimisticEntry.id) return -1;
+        if (b.id === optimisticEntry.id) return 1;
+        return (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
+      });
+      return next;
+    });
+
+    void queued.commit.catch((err) => {
+      setEntries((prev) => prev.filter((e) => e.id !== queued.entryId));
+      setDataError(err instanceof Error ? err.message : 'Could not update balance.');
+      setResyncNonce((n) => n + 1);
+    });
   };
 
   const handleDeleteEntry = async (entry: LedgerEntry) => {
     if (!uid) return;
-    await deleteEntryAndRevertBalance(uid, entry);
+    const accountExistsInCache = accounts.some((a) => a.id === entry.accountId);
+
+    setEntries((prev) => prev.filter((e) => e.id !== entry.id));
+    if (accountExistsInCache) {
+      setAccounts((prev) =>
+        prev.map((a) =>
+          a.id === entry.accountId
+            ? { ...a, currentBalance: roundMoney(a.currentBalance - entry.amount) }
+            : a,
+        ),
+      );
+    }
+
+    void queueDeleteEntryAndRevertBalance(uid, entry, accountExistsInCache).catch((err) => {
+      setDataError(err instanceof Error ? err.message : 'Could not delete entry.');
+      setResyncNonce((n) => n + 1);
+    });
   };
 
   const handleSeedSample = async () => {
@@ -1469,7 +1659,7 @@ function BudgetWorkspace() {
           <div
             ref={homePagerRef}
             onScroll={syncHomePager}
-            className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar w-full h-[calc(100dvh-48px-env(safe-area-inset-bottom))] lg:h-[100dvh] overflow-y-hidden"
+            className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar w-full h-[100dvh] overflow-y-hidden"
           >
             {/* PAGE 1: Two separate vertical displays (Top = Cover, Bottom = Home) */}
             <div
@@ -1532,11 +1722,11 @@ function BudgetWorkspace() {
                       <button
                         type="button"
                         onClick={() => goToHomePage('calendar')}
-                        className="inline-flex items-center gap-1.5 px-3 h-8 text-xs font-semibold text-white bg-white/15 border border-white/25 rounded-lg hover:bg-white/25 transition-colors cursor-pointer"
+                        aria-label="Calendar"
+                        title="Calendar"
+                        className="inline-flex items-center justify-center w-8 h-8 text-white bg-white/15 border border-white/25 rounded-lg hover:bg-white/25 transition-colors cursor-pointer"
                       >
-                        <Calendar className="w-3.5 h-3.5" />
-                        Calendar
-                        <ChevronRight className="w-3.5 h-3.5" />
+                        <Calendar className="w-4 h-4" />
                       </button>
                     </div>
 
@@ -1569,7 +1759,7 @@ function BudgetWorkspace() {
                   {/* BOTTOM 1/4: Horizontally scrollable card (Default = Budget, Swipe Right = Total) */}
                   <section
                     ref={bottomCardSectionRef}
-                    className="h-[25%] min-h-0 w-full bg-white border-t border-slate-200 flex flex-col justify-center overflow-hidden relative"
+                    className="h-[25%] min-h-0 w-full bg-white border-t border-slate-200 flex flex-col justify-center overflow-hidden relative pb-[calc(66px+env(safe-area-inset-bottom))] lg:pb-0"
                     style={{
                       transformOrigin: 'bottom center',
                       willChange: 'transform, opacity',
@@ -1939,7 +2129,7 @@ function BudgetWorkspace() {
                     }}
                     className="flex-1 min-h-0 overflow-y-auto overscroll-y-none w-full"
                   >
-                    <div className="w-full max-w-[1220px] mx-auto px-3 sm:px-6 pt-2.5 sm:pt-3.5 pb-6 space-y-3">
+                    <div className="w-full max-w-[1220px] mx-auto px-3 sm:px-6 pt-2.5 sm:pt-3.5 pb-[calc(86px+env(safe-area-inset-bottom))] lg:pb-6 space-y-3">
                     {dataError && (
                       <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-800">
                         {dataError.toLowerCase().includes('quota exceeded')
@@ -2192,7 +2382,7 @@ function BudgetWorkspace() {
                 </div>
               </header>
 
-              <main className="calendar-glass-bg flex-1 shrink-0 w-full flex flex-col px-2.5 sm:px-5 pt-2 sm:pt-2.5 pb-2 sm:pb-3 gap-1.5">
+              <main className="calendar-glass-bg flex-1 shrink-0 w-full flex flex-col px-2.5 sm:px-5 pt-2 sm:pt-2.5 pb-[calc(76px+env(safe-area-inset-bottom))] lg:pb-3 gap-1.5">
                 <p className="text-[11px] font-medium text-[#C2410C] truncate shrink-0 px-1">
                   {scopeLabel} · Tap any date to view spending or add a purchase
                 </p>
@@ -2253,7 +2443,7 @@ function BudgetWorkspace() {
               </div>
             </header>
 
-            <main key={activeTab} className="ll-view flex-1 w-full max-w-[1220px] mx-auto px-3 sm:px-6 pt-2.5 sm:pt-3.5 pb-[calc(58px+env(safe-area-inset-bottom))] lg:pb-5 space-y-3">
+            <main key={activeTab} className="ll-view flex-1 w-full max-w-[1220px] mx-auto px-3 sm:px-6 pt-2.5 sm:pt-3.5 pb-[calc(86px+env(safe-area-inset-bottom))] lg:pb-5 space-y-3">
               {dataError && (
                 <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-800">
                   {dataError.toLowerCase().includes('quota exceeded')
@@ -2503,12 +2693,12 @@ function BudgetWorkspace() {
         )}
       </div>
 
-      {/* Fixed Mobile Bottom Tab Bar (4 destinations: Home, Analytics, Accounts, Settings) */}
+      {/* Floating Apple-Style Transparent Glass Pill Mobile Navigation Bar */}
       <nav
         aria-label="Primary navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
+        className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-[360px] rounded-full p-1 ll-glass-nav"
       >
-        <div className="grid grid-cols-4 h-12">
+        <div className="grid grid-cols-4 h-[50px] gap-0.5">
           {navItems.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             return (
@@ -2519,15 +2709,17 @@ function BudgetWorkspace() {
                   setActiveTab(id);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className={`ll-press flex flex-col items-center justify-center min-h-[40px] gap-0.5 cursor-pointer ${
-                  active ? 'text-[#FF5500]' : 'text-slate-400 hover:text-slate-700'
+                className={`ll-press flex flex-col items-center justify-center rounded-full gap-0.5 cursor-pointer transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  active
+                    ? 'll-glass-nav-active text-[#FF5500]'
+                    : 'text-slate-600/90 dark:text-slate-300/80 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <Icon
                   className={`w-[18px] h-[18px] transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     active ? 'scale-105' : 'scale-100'
                   }`}
-                  strokeWidth={active ? 2.25 : 1.75}
+                  strokeWidth={active ? 2.25 : 1.8}
                 />
                 <span
                   className={`text-[10px] leading-none tracking-tight ${
@@ -2597,7 +2789,7 @@ function BudgetWorkspace() {
         <div
           role="status"
           aria-live="polite"
-          className="ll-toast fixed bottom-[calc(56px+env(safe-area-inset-bottom))] lg:bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-24px)] max-w-sm bg-slate-900 text-white rounded-xl px-3.5 py-2 shadow-lg flex items-center justify-between gap-2.5"
+          className="ll-toast fixed bottom-[calc(76px+env(safe-area-inset-bottom))] lg:bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-24px)] max-w-sm bg-slate-900 text-white rounded-xl px-3.5 py-2 shadow-lg flex items-center justify-between gap-2.5"
         >
           <div className="min-w-0 text-[11px]">
             <p className="font-semibold truncate">
