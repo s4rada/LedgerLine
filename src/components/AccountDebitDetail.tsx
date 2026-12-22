@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -49,7 +49,7 @@ function deriveCardSuffix(id: string): string {
   return cleaned.padStart(4, '0');
 }
 
-export function AccountDebitDetail({
+export const AccountDebitDetail = memo(function AccountDebitDetail({
   account,
   entries,
   currency,
@@ -584,4 +584,4 @@ export function AccountDebitDetail({
       </section>
     </div>
   );
-}
+});

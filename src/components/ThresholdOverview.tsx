@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -38,7 +38,7 @@ interface ThresholdOverviewProps {
   onDeleteEntry?: (entry: LedgerEntry) => Promise<void>;
 }
 
-export function ThresholdOverview({
+export const ThresholdOverview = memo(function ThresholdOverview({
   accounts,
   entries,
   currency,
@@ -61,6 +61,16 @@ export function ThresholdOverview({
     () => (detailAccountId ? accounts.find((a) => a.id === detailAccountId) ?? null : null),
     [accounts, detailAccountId],
   );
+
+  const entriesByAccount = useMemo(() => {
+    const map = new Map<string, LedgerEntry[]>();
+    for (const e of entries) {
+      const bucket = map.get(e.accountId);
+      if (bucket) bucket.push(e);
+      else map.set(e.accountId, [e]);
+    }
+    return map;
+  }, [entries]);
 
   const filteredAccounts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -147,7 +157,7 @@ export function ThresholdOverview({
           </p>
         ) : (
           filteredAccounts.map((acc) => {
-            const accEntries = entries.filter((e) => e.accountId === acc.id);
+            const accEntries = entriesByAccount.get(acc.id) ?? [];
             const m = computeAccountMetrics(acc, accEntries);
             const isSelected = selectedAccountId === acc.id;
             const clampedBar = Math.min(100, Math.max(0, m.usedPercentOfThreshold));
@@ -399,4 +409,4 @@ export function ThresholdOverview({
       </div>
     </section>
   );
-}
+});

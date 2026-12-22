@@ -120,6 +120,7 @@ export default defineConfig(() => {
             groups: [
               { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
               { name: 'vendor-firebase', test: /node_modules[\\/](@?firebase)[\\/]/ },
+              { name: 'vendor-charts', test: /node_modules[\\/](recharts|d3-[^\\/]+)[\\/]/ },
               { name: 'vendor-icons', test: /node_modules[\\/]lucide-react[\\/]/ },
             ],
           },

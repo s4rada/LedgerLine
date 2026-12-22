@@ -715,6 +715,92 @@ html.ll-theme-switching article {
   will-change: opacity;
 }
 
+/* ==========================================================================
+   Fluid Circle Reveal Transition (Apple-style spatial continuity)
+   ========================================================================== */
+.ll-nova-nav-pinned {
+  view-transition-name: ll-bottom-nav;
+}
+
+.ll-nav-btn {
+  position: relative;
+}
+
+@keyframes ll-fluid-circle-in {
+  0% {
+    clip-path: circle(0px at var(--ll-reveal-x, 50vw) var(--ll-reveal-y, 92vh));
+    transform: scale(1.032);
+    opacity: 0.92;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    clip-path: circle(var(--ll-reveal-r, 140vmax) at var(--ll-reveal-x, 50vw) var(--ll-reveal-y, 92vh));
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ll-fluid-old-recede {
+  from {
+    transform: scale(1);
+    opacity: 1;
+    filter: brightness(1);
+  }
+  to {
+    transform: scale(0.985);
+    opacity: 0.86;
+    filter: brightness(0.94);
+  }
+}
+
+html.ll-nova-reveal::view-transition-old(root),
+html.ll-nova-reveal::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  will-change: transform, clip-path, opacity;
+}
+
+html.ll-nova-reveal::view-transition-old(root) {
+  z-index: 1;
+  transform-origin: var(--ll-reveal-x, 50vw) var(--ll-reveal-y, 92vh);
+  animation: ll-fluid-old-recede var(--ll-reveal-dur, 520ms) cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+html.ll-nova-reveal::view-transition-new(root) {
+  z-index: 2;
+  transform-origin: var(--ll-reveal-x, 50vw) var(--ll-reveal-y, 92vh);
+  animation: ll-fluid-circle-in var(--ll-reveal-dur, 520ms) cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+html.ll-nova-reveal::view-transition-group(ll-bottom-nav) {
+  z-index: 100;
+  animation: none;
+}
+
+html.ll-nova-reveal::view-transition-old(ll-bottom-nav),
+html.ll-nova-reveal::view-transition-new(ll-bottom-nav) {
+  animation: none;
+}
+
+/* Keep incoming tab content crisp & fully opaque inside the reveal snapshot */
+html.ll-nova-reveal .ll-view {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+/* Quiet neutral radial veil fallback (browsers without View Transitions API) */
+.ll-nova-fallback-wipe {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  pointer-events: none;
+  background-color: var(--ll-bg);
+  will-change: clip-path, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

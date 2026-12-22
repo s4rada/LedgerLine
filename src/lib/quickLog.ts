@@ -152,14 +152,20 @@ export function clearLastUsedAccountId(): void {
   }
 }
 
+const currencySymbolCache = new Map<CurrencyCode, string>();
+
 export function getCurrencySymbol(currency: CurrencyCode): string {
+  const cached = currencySymbolCache.get(currency);
+  if (cached) return cached;
   try {
     const parts = new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency,
       currencyDisplay: 'narrowSymbol',
     }).formatToParts(0);
-    return parts.find((p) => p.type === 'currency')?.value ?? currency;
+    const symbol = parts.find((p) => p.type === 'currency')?.value ?? currency;
+    currencySymbolCache.set(currency, symbol);
+    return symbol;
   } catch {
     return '$';
   }

@@ -7,19 +7,31 @@ import type {
   TimeBudget,
 } from '../types/budget';
 
+const moneyFormatterCache = new Map<string, Intl.NumberFormat>();
+
+function getMoneyFormatter(currency: CurrencyCode, compact: boolean): Intl.NumberFormat {
+  const key = `${currency}-${compact ? 1 : 0}`;
+  let formatter = moneyFormatterCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+      notation: compact ? 'compact' : 'standard',
+      minimumFractionDigits: currency === 'JPY' ? 0 : compact ? 1 : 2,
+      maximumFractionDigits: currency === 'JPY' ? 0 : compact ? 1 : 2,
+    });
+    moneyFormatterCache.set(key, formatter);
+  }
+  return formatter;
+}
+
 export function formatMoney(
   value: number,
   currency: CurrencyCode,
   options?: { signed?: boolean; compact?: boolean },
 ): string {
   const safe = Number.isFinite(value) ? value : 0;
-  const formatter = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    notation: options?.compact ? 'compact' : 'standard',
-    minimumFractionDigits: currency === 'JPY' ? 0 : options?.compact ? 1 : 2,
-    maximumFractionDigits: currency === 'JPY' ? 0 : options?.compact ? 1 : 2,
-  });
+  const formatter = getMoneyFormatter(currency, Boolean(options?.compact));
   if (options?.signed) {
     const abs = Math.abs(safe);
     const formatted = formatter.format(abs);

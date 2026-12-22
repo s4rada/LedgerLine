@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { memo, useState, useMemo } from 'react';
 import {
   Area,
   AreaChart,
@@ -43,7 +43,7 @@ const CATEGORY_COLORS = [
   '#BE123C',
 ];
 
-export function ChartsPanel({
+export const ChartsPanel = memo(function ChartsPanel({
   accounts,
   entries,
   currency,
@@ -127,7 +127,7 @@ export function ChartsPanel({
       }))
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 7);
-  }, [accounts, entries, selectedAccountId]);
+  }, [includedAccounts, entries, selectedAccountId]);
 
   const totalPurchasesInScope = useMemo(
     () => roundMoney(categoryData.reduce((sum, c) => sum + c.amount, 0)),
@@ -690,4 +690,4 @@ export function ChartsPanel({
       </div>
     </div>
   );
-}
+});

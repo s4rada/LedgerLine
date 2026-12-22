@@ -76,6 +76,16 @@ export function AccountsPopupModal({
     setSearch('');
   }, [open, initialAccountId]);
 
+  const entriesByAccount = useMemo(() => {
+    const map = new Map<string, LedgerEntry[]>();
+    for (const e of entries) {
+      const bucket = map.get(e.accountId);
+      if (bucket) bucket.push(e);
+      else map.set(e.accountId, [e]);
+    }
+    return map;
+  }, [entries]);
+
   const filteredAccounts = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return accounts;
@@ -162,7 +172,7 @@ export function AccountsPopupModal({
         {focusedAccount ? (
           (() => {
             const acc = focusedAccount;
-            const accEntries = entries.filter((e) => e.accountId === acc.id);
+            const accEntries = entriesByAccount.get(acc.id) ?? [];
             const m = computeAccountMetrics(acc, accEntries);
             const included = isAccountIncluded(acc);
             const isScoped = selectedAccountId === acc.id;
@@ -455,7 +465,7 @@ export function AccountsPopupModal({
               </button>
 
               {filteredAccounts.map((acc) => {
-                const accEntries = entries.filter((e) => e.accountId === acc.id);
+                const accEntries = entriesByAccount.get(acc.id) ?? [];
                 const m = computeAccountMetrics(acc, accEntries);
                 const included = isAccountIncluded(acc);
                 const clampedBar = Math.min(100, Math.max(0, m.usedPercentOfThreshold));

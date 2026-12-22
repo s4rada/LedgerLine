@@ -85,6 +85,7 @@ import { AccountsCarousel } from './components/AccountsCarousel';
 import { LedgerlineLogo } from './components/LedgerlineLogo';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { StartupSplash } from './components/StartupSplash';
+import { runNovaCircleReveal } from './lib/novaReveal';
 
 const AuthGate = lazy(() =>
   import('./components/AuthGate').then((m) => ({ default: m.AuthGate })),
@@ -107,30 +108,44 @@ const SpendingCalendar = lazy(() =>
 const DaySpendingModal = lazy(() =>
   import('./components/DaySpendingModal').then((m) => ({ default: m.DaySpendingModal })),
 );
-const WeeklyAnalyticsPanel = lazy(() =>
-  import('./components/WeeklyAnalyticsPanel').then((m) => ({ default: m.WeeklyAnalyticsPanel })),
-);
-const ChartsPanel = lazy(() =>
-  import('./components/ChartsPanel').then((m) => ({ default: m.ChartsPanel })),
-);
-const ThresholdOverview = lazy(() =>
-  import('./components/ThresholdOverview').then((m) => ({ default: m.ThresholdOverview })),
-);
-const LedgerTable = lazy(() =>
-  import('./components/LedgerTable').then((m) => ({ default: m.LedgerTable })),
-);
-const BudgetHistoryPanel = lazy(() =>
-  import('./components/BudgetHistoryPanel').then((m) => ({ default: m.BudgetHistoryPanel })),
-);
+const loadWeeklyAnalyticsPanel = () =>
+  import('./components/WeeklyAnalyticsPanel').then((m) => ({ default: m.WeeklyAnalyticsPanel }));
+const loadChartsPanel = () =>
+  import('./components/ChartsPanel').then((m) => ({ default: m.ChartsPanel }));
+const loadThresholdOverview = () =>
+  import('./components/ThresholdOverview').then((m) => ({ default: m.ThresholdOverview }));
+const loadLedgerTable = () =>
+  import('./components/LedgerTable').then((m) => ({ default: m.LedgerTable }));
+const loadBudgetHistoryPanel = () =>
+  import('./components/BudgetHistoryPanel').then((m) => ({ default: m.BudgetHistoryPanel }));
+const loadSettingsPanel = () =>
+  import('./components/SettingsPanel').then((m) => ({ default: m.SettingsPanel }));
+
+const WeeklyAnalyticsPanel = lazy(loadWeeklyAnalyticsPanel);
+const ChartsPanel = lazy(loadChartsPanel);
+const ThresholdOverview = lazy(loadThresholdOverview);
+const LedgerTable = lazy(loadLedgerTable);
+const BudgetHistoryPanel = lazy(loadBudgetHistoryPanel);
 const BudgetModal = lazy(() =>
   import('./components/BudgetModal').then((m) => ({ default: m.BudgetModal })),
 );
 const ForecastModal = lazy(() =>
   import('./components/ForecastModal').then((m) => ({ default: m.ForecastModal })),
 );
-const SettingsPanel = lazy(() =>
-  import('./components/SettingsPanel').then((m) => ({ default: m.SettingsPanel })),
-);
+const SettingsPanel = lazy(loadSettingsPanel);
+
+function preloadNavTab(tab: NavTab): void {
+  if (tab === 'analytics') {
+    void loadWeeklyAnalyticsPanel();
+    void loadChartsPanel();
+    void loadLedgerTable();
+    void loadBudgetHistoryPanel();
+  } else if (tab === 'accounts') {
+    void loadThresholdOverview();
+  } else if (tab === 'settings') {
+    void loadSettingsPanel();
+  }
+}
 
 function PanelSkeleton({ heightClass = 'h-56' }: { heightClass?: string }) {
   return (
@@ -167,6 +182,38 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const [homeMode, setHomeMode] = useState<HomeMode>('split');
   const [selectedAccountId, setSelectedAccountId] = useState<string | 'all'>('all');
   const [seeding, setSeeding] = useState(false);
+
+  // Quietly prefetch lazy tab chunks during browser idle time so Nova circle reveals
+  // always unveil the real rendered destination with zero skeleton flash.
+  useEffect(() => {
+    const warm = () => {
+      preloadNavTab('analytics');
+      preloadNavTab('accounts');
+      preloadNavTab('settings');
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(warm, { timeout: 2000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warm, 900);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const handleNavTabSelect = (nextTab: NavTab, originEl?: HTMLElement | null) => {
+    preloadNavTab(nextTab);
+    if (nextTab === activeTab) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    runNovaCircleReveal(originEl, () => {
+      setActiveTab(nextTab);
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    });
+  };
 
   // Modals / Mobile Bottom Sheets
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -1559,9 +1606,9 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             <button
               key={id}
               type="button"
+              onPointerEnter={() => preloadNavTab(id)}
               onClick={() => {
-                setActiveTab(id);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                handleNavTabSelect(id);
               }}
               className={`ll-press w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer ${
                 activeTab === id
@@ -2687,7 +2734,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       {/* Floating Apple-Style Transparent Glass Pill Mobile Navigation Bar */}
       <nav
         aria-label="Primary navigation"
-        className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-[360px] rounded-full p-1 ll-glass-nav"
+        className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-[360px] rounded-full p-1 ll-glass-nav ll-nova-nav-pinned"
       >
         <div className="grid grid-cols-4 h-[50px] gap-0.5">
           {navItems.map(({ id, label, Icon }) => {
@@ -2696,24 +2743,22 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
               <button
                 key={id}
                 type="button"
-                onClick={() => {
-                  setActiveTab(id);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className={`ll-press flex flex-col items-center justify-center rounded-full gap-0.5 cursor-pointer transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                onPointerDown={() => preloadNavTab(id)}
+                onClick={(e) => handleNavTabSelect(id, e.currentTarget)}
+                className={`ll-press ll-nav-btn flex flex-col items-center justify-center rounded-full gap-0.5 cursor-pointer transition-[color,background-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   active
                     ? 'll-glass-nav-active text-[#FF5500]'
                     : 'text-slate-600/90 dark:text-slate-300/80 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <Icon
-                  className={`w-[18px] h-[18px] transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`relative z-10 w-[18px] h-[18px] transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     active ? 'scale-105' : 'scale-100'
                   }`}
                   strokeWidth={active ? 2.25 : 1.8}
                 />
                 <span
-                  className={`text-[10px] leading-none tracking-tight ${
+                  className={`relative z-10 text-[10px] leading-none tracking-tight ${
                     active ? 'font-semibold text-[#C2410C]' : 'font-medium'
                   }`}
                 >
