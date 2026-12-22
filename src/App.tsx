@@ -84,6 +84,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { AccountsCarousel } from './components/AccountsCarousel';
 import { LedgerlineLogo } from './components/LedgerlineLogo';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { StartupSplash } from './components/StartupSplash';
 
 const AuthGate = lazy(() =>
   import('./components/AuthGate').then((m) => ({ default: m.AuthGate })),
@@ -143,7 +144,7 @@ function PanelSkeleton({ heightClass = 'h-56' }: { heightClass?: string }) {
 type NavTab = 'home' | 'analytics' | 'accounts' | 'settings';
 type HomeMode = 'split' | 'expanded';
 
-function BudgetWorkspace() {
+function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
 
@@ -854,6 +855,7 @@ function BudgetWorkspace() {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
+      onAuthReady?.();
       if (currentUser) {
         const cached = loadSummaryCache(currentUser.uid);
         if (cached) {
@@ -1474,24 +1476,12 @@ function BudgetWorkspace() {
   };
 
   if (!authReady) {
-    return (
-      <div className="min-h-screen bg-[#F6F7F9] flex items-center justify-center">
-        <div className="fixed top-0 inset-x-0 h-[env(safe-area-inset-top)] bg-[#FF5500]" aria-hidden="true" />
-        <p className="text-sm text-slate-500">Loading Ledgerline...</p>
-      </div>
-    );
+    return <div className="min-h-screen bg-[#FF5500]" aria-hidden="true" />;
   }
 
   if (!user) {
     return (
-      <Suspense
-        fallback={
-          <div className="min-h-screen bg-[#F6F7F9] flex items-center justify-center">
-            <div className="fixed top-0 inset-x-0 h-[env(safe-area-inset-top)] bg-[#FF5500]" aria-hidden="true" />
-            <p className="text-sm text-slate-500">Loading Ledgerline...</p>
-          </div>
-        }
-      >
+      <Suspense fallback={<div className="min-h-screen bg-[#FF5500]" aria-hidden="true" />}>
         <AuthGate onSignIn={handleSignIn} onGuestSignIn={handleGuestSignIn} />
       </Suspense>
     );
@@ -2661,6 +2651,7 @@ function BudgetWorkspace() {
                         onAdjustBalance={(acc) => setAdjustAccount(acc)}
                         onEditAccount={openEditAccount}
                         onDeleteAccount={handleDeleteAccount}
+                        onDeleteEntry={handleDeleteEntry}
                       />
                     </Suspense>
                   )}
@@ -2894,9 +2885,15 @@ function BudgetWorkspace() {
 }
 
 export default function App() {
+  const [splashReady, setSplashReady] = useState(false);
+  const [splashVisible, setSplashVisible] = useState(true);
+
   return (
     <ErrorBoundary>
-      <BudgetWorkspace />
+      <BudgetWorkspace onAuthReady={() => setSplashReady(true)} />
+      {splashVisible && (
+        <StartupSplash ready={splashReady} onDone={() => setSplashVisible(false)} />
+      )}
     </ErrorBoundary>
   );
 }

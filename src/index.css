@@ -488,6 +488,233 @@ html.ll-theme-switching article {
     color 200ms ease !important;
 }
 
+/* ==========================================================================
+   Dynamic Ledgerline Startup / Boot-Up Splash Choreography
+   ========================================================================== */
+@keyframes ll-splash-letter-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 112%, 0) rotate(-3deg) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -6%, 0) rotate(0.6deg) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes ll-splash-line-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(-18px, 65%, 0) scale(0.9);
+  }
+  68% {
+    opacity: 1;
+    transform: translate3d(2px, -4%, 0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ll-splash-arrow-shoot {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.05);
+  }
+  20% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 1;
+    transform: scaleX(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ll-splash-head-snap {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) translate3d(-8px, 0, 0);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.35) translate3d(1px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ll-splash-spark-burst {
+  0% {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.2);
+  }
+  35% {
+    opacity: 0.75;
+    transform: translateY(-50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-50%) scale(2.4);
+  }
+}
+
+@keyframes ll-splash-shimmer-sweep {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+  }
+}
+
+@keyframes ll-splash-tagline-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+    letter-spacing: 0.28em;
+  }
+  100% {
+    opacity: 0.92;
+    transform: translate3d(0, 0, 0);
+    letter-spacing: 0.14em;
+  }
+}
+
+@keyframes ll-splash-dot-bounce {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translate3d(0, 0, 0) scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: translate3d(0, -5px, 0) scale(1.15);
+  }
+}
+
+@keyframes ll-splash-grid-drift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(48px, 48px, 0);
+  }
+}
+
+@keyframes ll-splash-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes ll-splash-fade-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.ll-splash-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at 38% 50%, black 12%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle at 38% 50%, black 12%, transparent 72%);
+  animation: ll-splash-grid-drift 10s linear infinite;
+  will-change: transform;
+}
+
+.ll-splash-glow {
+  background: radial-gradient(
+    circle at 32% 52%,
+    rgba(255, 196, 148, 0.36) 0%,
+    rgba(255, 120, 48, 0.14) 36%,
+    transparent 68%
+  );
+  animation: ll-splash-glow-pulse 2.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ll-splash-letter {
+  opacity: 0;
+  animation: ll-splash-letter-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.ll-splash-line-letter {
+  opacity: 0;
+  animation: ll-splash-line-pop 460ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.ll-splash-arrow-track {
+  opacity: 0;
+  animation: ll-splash-arrow-shoot 460ms cubic-bezier(0.22, 1.32, 0.36, 1) 460ms forwards;
+  will-change: transform, opacity;
+}
+
+.ll-splash-arrowhead {
+  opacity: 0;
+  transform-origin: center left;
+  animation: ll-splash-head-snap 300ms cubic-bezier(0.34, 1.65, 0.64, 1) 760ms forwards;
+  will-change: transform, opacity;
+}
+
+.ll-splash-spark {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 70%);
+  opacity: 0;
+  animation: ll-splash-spark-burst 520ms ease-out 820ms forwards;
+  will-change: transform, opacity;
+}
+
+.ll-splash-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 224, 196, 0.95) 50%,
+    transparent 100%
+  );
+  animation: ll-splash-shimmer-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) 1.05s infinite;
+  will-change: transform;
+}
+
+.ll-splash-tagline {
+  opacity: 0;
+  animation: ll-splash-tagline-up 480ms cubic-bezier(0.22, 1, 0.36, 1) 660ms forwards;
+  will-change: transform, opacity;
+}
+
+.ll-splash-dot {
+  animation: ll-splash-dot-bounce 1.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ll-splash-exit {
+  animation: ll-splash-fade-out 400ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
+  ChevronRight,
   Pencil,
   Plus,
   RefreshCw,
@@ -21,6 +22,7 @@ import {
   type LedgerEntry,
 } from '../types/budget';
 import { computeAccountMetrics, formatMoney, formatPercent, isAccountIncluded } from '../lib/format';
+import { AccountDebitDetail } from './AccountDebitDetail';
 
 interface ThresholdOverviewProps {
   accounts: Account[];
@@ -33,6 +35,7 @@ interface ThresholdOverviewProps {
   onAdjustBalance: (account: Account) => void;
   onEditAccount: (account: Account) => void;
   onDeleteAccount: (accountId: string) => Promise<void>;
+  onDeleteEntry?: (entry: LedgerEntry) => Promise<void>;
 }
 
 export function ThresholdOverview({
@@ -46,11 +49,18 @@ export function ThresholdOverview({
   onAdjustBalance,
   onEditAccount,
   onDeleteAccount,
+  onDeleteEntry,
 }: ThresholdOverviewProps) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [detailAccountId, setDetailAccountId] = useState<string | null>(null);
+
+  const detailAccount = useMemo(
+    () => (detailAccountId ? accounts.find((a) => a.id === detailAccountId) ?? null : null),
+    [accounts, detailAccountId],
+  );
 
   const filteredAccounts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -82,6 +92,23 @@ export function ThresholdOverview({
     }
   };
 
+  if (detailAccount) {
+    return (
+      <AccountDebitDetail
+        account={detailAccount}
+        entries={entries}
+        currency={currency}
+        onBack={() => setDetailAccountId(null)}
+        onToggleInclude={onToggleInclude}
+        onLogPurchase={onLogPurchase}
+        onAdjustBalance={onAdjustBalance}
+        onEditAccount={onEditAccount}
+        onDeleteAccount={onDeleteAccount}
+        onDeleteEntry={onDeleteEntry}
+      />
+    );
+  }
+
   return (
     <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
       <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
@@ -90,7 +117,7 @@ export function ThresholdOverview({
             Accounts & Goals
           </h2>
           <p className="text-[11px] text-slate-500">
-            Tap total to adjust, or edit to set threshold & goal target.
+            Tap an account to view its card & activity, or tap total to adjust.
           </p>
         </div>
         <span className="text-[11px] text-slate-500 tabular-nums font-mono">
@@ -168,7 +195,12 @@ export function ThresholdOverview({
                 <div className="px-3 py-2 bg-[#FF5500] flex items-center justify-between gap-2">
                   <button
                     type="button"
-                    onClick={() => onSelectAccount(isSelected ? 'all' : acc.id)}
+                    onClick={() => {
+                      setDetailAccountId(acc.id);
+                      if (selectedAccountId !== acc.id) {
+                        onSelectAccount(acc.id);
+                      }
+                    }}
                     className="min-w-0 flex-1 text-left group cursor-pointer"
                   >
                     <div className="flex items-center gap-1.5">
@@ -180,12 +212,11 @@ export function ThresholdOverview({
                       <h3 className="text-xs sm:text-sm font-bold text-white group-hover:underline truncate">
                         {acc.name}
                       </h3>
+                      <ChevronRight className="w-3.5 h-3.5 text-white/80 shrink-0 transition-transform group-hover:translate-x-0.5" />
                     </div>
                     <p className="text-[10px] text-white/85 pl-3.5 truncate">
                       {ACCOUNT_TYPE_LABELS[acc.type]}
                       {acc.institution ? ` · ${acc.institution}` : ''}
-                      {' · '}
-                      Start {formatMoney(acc.startingBalance, currency, { compact: Math.abs(acc.startingBalance) >= 10000 })}
                     </p>
                   </button>
 
