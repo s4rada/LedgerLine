@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -58,10 +58,185 @@ export const ThresholdOverview = memo(function ThresholdOverview({
   const [search, setSearch] = useState('');
   const [detailAccountId, setDetailAccountId] = useState<string | null>(null);
 
+  const stackRef = useRef<HTMLDivElement | null>(null);
+  const detailLayerRef = useRef<HTMLDivElement | null>(null);
+  const underlayLayerRef = useRef<HTMLDivElement | null>(null);
+  const dismissTimerRef = useRef<number | null>(null);
+
   const detailAccount = useMemo(
     () => (detailAccountId ? accounts.find((a) => a.id === detailAccountId) ?? null : null),
     [accounts, detailAccountId],
   );
+
+  // Interactive 1:1 finger-tracking swipe-left back gesture with live parallax reveal
+  useEffect(() => {
+    const stack = stackRef.current;
+    const detailEl = detailLayerRef.current;
+    const underlayEl = underlayLayerRef.current;
+    if (!detailAccount || !stack || !detailEl || !underlayEl) return;
+
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let lastTime = 0;
+    let velocityX = 0;
+    let currentDx = 0;
+    let axis: 'none' | 'horizontal' | 'vertical' = 'none';
+    let width = stack.clientWidth || window.innerWidth;
+    let dismissing = false;
+
+    const resetStyles = (animate: boolean) => {
+      const ease = '280ms cubic-bezier(0.32, 0.72, 0, 1)';
+      detailEl.style.transition = animate ? `transform ${ease}, box-shadow ${ease}` : 'none';
+      detailEl.style.transform = 'translate3d(0px, 0px, 0px)';
+      detailEl.style.boxShadow = 'none';
+      underlayEl.style.transition = animate ? `transform ${ease}, opacity ${ease}` : 'none';
+      underlayEl.style.transform = 'translate3d(28px, 0px, 0px)';
+      if (animate) {
+        if (dismissTimerRef.current !== null) window.clearTimeout(dismissTimerRef.current);
+        dismissTimerRef.current = window.setTimeout(() => {
+          dismissTimerRef.current = null;
+          underlayEl.style.opacity = '0';
+          underlayEl.style.visibility = 'hidden';
+        }, 290);
+      } else {
+        underlayEl.style.opacity = '0';
+        underlayEl.style.visibility = 'hidden';
+      }
+    };
+
+    const applyProgress = (dx: number) => {
+      const progress = Math.min(1, Math.max(0, -dx / width));
+      detailEl.style.transition = 'none';
+      detailEl.style.transform = `translate3d(${dx}px, 0px, 0px)`;
+      detailEl.style.boxShadow =
+        dx < -1 ? '16px 0 36px -12px rgba(15, 23, 42, 0.18)' : 'none';
+
+      underlayEl.style.transition = 'none';
+      underlayEl.style.visibility = 'visible';
+      underlayEl.style.transform = `translate3d(${((1 - progress) * 28).toFixed(1)}px, 0px, 0px)`;
+      underlayEl.style.opacity = (0.78 + progress * 0.22).toFixed(3);
+    };
+
+    const finishDismiss = () => {
+      dismissing = true;
+      const ease = '260ms cubic-bezier(0.32, 0.72, 0, 1)';
+      detailEl.style.transition = `transform ${ease}, box-shadow ${ease}`;
+      detailEl.style.transform = `translate3d(${-width - 24}px, 0px, 0px)`;
+      detailEl.style.boxShadow = '16px 0 36px -12px rgba(15, 23, 42, 0.14)';
+
+      underlayEl.style.transition = `transform ${ease}, opacity ${ease}`;
+      underlayEl.style.visibility = 'visible';
+      underlayEl.style.transform = 'translate3d(0px, 0px, 0px)';
+      underlayEl.style.opacity = '1';
+
+      if (dismissTimerRef.current !== null) window.clearTimeout(dismissTimerRef.current);
+      dismissTimerRef.current = window.setTimeout(() => {
+        dismissTimerRef.current = null;
+        setDetailAccountId(null);
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      }, 260);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (dismissing || e.touches.length !== 1) return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('input, textarea, select')) return;
+      const t = e.touches[0];
+      if (dismissTimerRef.current !== null) {
+        window.clearTimeout(dismissTimerRef.current);
+        dismissTimerRef.current = null;
+      }
+      width = stack.clientWidth || window.innerWidth;
+      const scrollOffset = window.scrollY > 0 ? Math.min(window.scrollY, Math.max(0, detailEl.offsetHeight - 160)) : 0;
+      underlayEl.style.top = `${scrollOffset}px`;
+      startX = t.clientX;
+      startY = t.clientY;
+      lastX = t.clientX;
+      lastTime = performance.now();
+      velocityX = 0;
+      currentDx = 0;
+      axis = 'none';
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (dismissing || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+
+      if (axis === 'none') {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+          axis = 'horizontal';
+        } else {
+          axis = 'vertical';
+          return;
+        }
+      }
+
+      if (axis !== 'horizontal') return;
+      e.preventDefault();
+
+      const now = performance.now();
+      const dt = Math.max(1, now - lastTime);
+      const instantV = (t.clientX - lastX) / dt;
+      velocityX = velocityX * 0.4 + instantV * 0.6;
+      lastX = t.clientX;
+      lastTime = now;
+
+      // 1:1 tracking when swiping left; gentle rubber-band if pulled slightly right
+      const nextDx =
+        dx <= 0 ? Math.max(-width, dx) : Math.min(28, (dx * 28) / (dx + 80));
+      currentDx = nextDx;
+      applyProgress(nextDx);
+    };
+
+    const onTouchEnd = () => {
+      if (dismissing) return;
+      const prevAxis = axis;
+      const dx = currentDx;
+      const vx = velocityX;
+      axis = 'none';
+      currentDx = 0;
+      velocityX = 0;
+
+      if (prevAxis !== 'horizontal') return;
+
+      const pastThreshold = dx <= -width * 0.28;
+      const fastFlick = dx <= -24 && vx <= -0.35;
+      if (pastThreshold || fastFlick) {
+        finishDismiss();
+      } else {
+        resetStyles(true);
+      }
+    };
+
+    const onTouchCancel = () => {
+      if (dismissing) return;
+      axis = 'none';
+      currentDx = 0;
+      velocityX = 0;
+      resetStyles(true);
+    };
+
+    resetStyles(false);
+    stack.addEventListener('touchstart', onTouchStart, { passive: true });
+    stack.addEventListener('touchmove', onTouchMove, { passive: false });
+    stack.addEventListener('touchend', onTouchEnd, { passive: true });
+    stack.addEventListener('touchcancel', onTouchCancel, { passive: true });
+
+    return () => {
+      if (dismissTimerRef.current !== null) {
+        window.clearTimeout(dismissTimerRef.current);
+        dismissTimerRef.current = null;
+      }
+      stack.removeEventListener('touchstart', onTouchStart);
+      stack.removeEventListener('touchmove', onTouchMove);
+      stack.removeEventListener('touchend', onTouchEnd);
+      stack.removeEventListener('touchcancel', onTouchCancel);
+    };
+  }, [detailAccount?.id]);
 
   const entriesByAccount = useMemo(() => {
     const map = new Map<string, LedgerEntry[]>();
@@ -103,29 +278,7 @@ export const ThresholdOverview = memo(function ThresholdOverview({
     }
   };
 
-  if (detailAccount) {
-    return (
-      <AccountDebitDetail
-        account={detailAccount}
-        entries={entries}
-        currency={currency}
-        onBack={(originEl) => {
-          runNovaCircleReveal(originEl, () => {
-            setDetailAccountId(null);
-            window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-          });
-        }}
-        onToggleInclude={onToggleInclude}
-        onLogPurchase={onLogPurchase}
-        onAdjustBalance={onAdjustBalance}
-        onEditAccount={onEditAccount}
-        onDeleteAccount={onDeleteAccount}
-        onDeleteEntry={onDeleteEntry}
-      />
-    );
-  }
-
-  return (
+  const listCard = (
     <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
       <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -416,4 +569,48 @@ export const ThresholdOverview = memo(function ThresholdOverview({
       </div>
     </section>
   );
+
+  if (detailAccount) {
+    return (
+      <div
+        ref={stackRef}
+        data-no-pager="true"
+        className="relative overflow-x-clip -mx-3 px-3 sm:-mx-6 sm:px-6"
+      >
+        <div
+          ref={underlayLayerRef}
+          aria-hidden="true"
+          className="absolute inset-x-3 sm:inset-x-6 top-0 z-0 pointer-events-none will-change-transform"
+          style={{ opacity: 0, visibility: 'hidden' }}
+        >
+          {listCard}
+        </div>
+        <div
+          ref={detailLayerRef}
+          className="relative z-10 will-change-transform"
+          style={{ backgroundColor: 'var(--ll-bg)' }}
+        >
+          <AccountDebitDetail
+            account={detailAccount}
+            entries={entries}
+            currency={currency}
+            onBack={(originEl) => {
+              runNovaCircleReveal(originEl, () => {
+                setDetailAccountId(null);
+                window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+              });
+            }}
+            onToggleInclude={onToggleInclude}
+            onLogPurchase={onLogPurchase}
+            onAdjustBalance={onAdjustBalance}
+            onEditAccount={onEditAccount}
+            onDeleteAccount={onDeleteAccount}
+            onDeleteEntry={onDeleteEntry}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return listCard;
 });
