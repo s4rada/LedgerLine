@@ -62,13 +62,14 @@ export const ThresholdOverview = memo(function ThresholdOverview({
   const detailLayerRef = useRef<HTMLDivElement | null>(null);
   const underlayLayerRef = useRef<HTMLDivElement | null>(null);
   const dismissTimerRef = useRef<number | null>(null);
+  const dismissSlideRef = useRef<(() => void) | null>(null);
 
   const detailAccount = useMemo(
     () => (detailAccountId ? accounts.find((a) => a.id === detailAccountId) ?? null : null),
     [accounts, detailAccountId],
   );
 
-  // Interactive 1:1 finger-tracking swipe-left back gesture with live parallax reveal
+  // Interactive 1:1 finger-tracking swipe left-to-right back gesture (full-page slide with parallax reveal)
   useEffect(() => {
     const stack = stackRef.current;
     const detailEl = detailLayerRef.current;
@@ -91,7 +92,7 @@ export const ThresholdOverview = memo(function ThresholdOverview({
       detailEl.style.transform = 'translate3d(0px, 0px, 0px)';
       detailEl.style.boxShadow = 'none';
       underlayEl.style.transition = animate ? `transform ${ease}, opacity ${ease}` : 'none';
-      underlayEl.style.transform = 'translate3d(28px, 0px, 0px)';
+      underlayEl.style.transform = 'translate3d(-32px, 0px, 0px)';
       if (animate) {
         if (dismissTimerRef.current !== null) window.clearTimeout(dismissTimerRef.current);
         dismissTimerRef.current = window.setTimeout(() => {
@@ -106,27 +107,33 @@ export const ThresholdOverview = memo(function ThresholdOverview({
     };
 
     const applyProgress = (dx: number) => {
-      const progress = Math.min(1, Math.max(0, -dx / width));
+      const progress = Math.min(1, Math.max(0, dx / width));
       detailEl.style.transition = 'none';
       detailEl.style.transform = `translate3d(${dx}px, 0px, 0px)`;
       detailEl.style.boxShadow =
-        dx < -1 ? '16px 0 36px -12px rgba(15, 23, 42, 0.18)' : 'none';
+        dx > 1 ? '-18px 0 40px -12px rgba(15, 23, 42, 0.22)' : 'none';
 
       underlayEl.style.transition = 'none';
       underlayEl.style.visibility = 'visible';
-      underlayEl.style.transform = `translate3d(${((1 - progress) * 28).toFixed(1)}px, 0px, 0px)`;
-      underlayEl.style.opacity = (0.78 + progress * 0.22).toFixed(3);
+      underlayEl.style.transform = `translate3d(${(-((1 - progress) * 32)).toFixed(1)}px, 0px, 0px)`;
+      underlayEl.style.opacity = (0.76 + progress * 0.24).toFixed(3);
     };
 
     const finishDismiss = () => {
+      if (dismissing) return;
       dismissing = true;
+      width = stack.clientWidth || window.innerWidth;
+      const scrollOffset =
+        window.scrollY > 0 ? Math.min(window.scrollY, Math.max(0, detailEl.offsetHeight - 160)) : 0;
+      underlayEl.style.top = `${scrollOffset}px`;
+      underlayEl.style.visibility = 'visible';
+
       const ease = '260ms cubic-bezier(0.32, 0.72, 0, 1)';
       detailEl.style.transition = `transform ${ease}, box-shadow ${ease}`;
-      detailEl.style.transform = `translate3d(${-width - 24}px, 0px, 0px)`;
-      detailEl.style.boxShadow = '16px 0 36px -12px rgba(15, 23, 42, 0.14)';
+      detailEl.style.transform = `translate3d(${width + 28}px, 0px, 0px)`;
+      detailEl.style.boxShadow = '-18px 0 40px -12px rgba(15, 23, 42, 0.16)';
 
       underlayEl.style.transition = `transform ${ease}, opacity ${ease}`;
-      underlayEl.style.visibility = 'visible';
       underlayEl.style.transform = 'translate3d(0px, 0px, 0px)';
       underlayEl.style.opacity = '1';
 
@@ -138,6 +145,8 @@ export const ThresholdOverview = memo(function ThresholdOverview({
       }, 260);
     };
 
+    dismissSlideRef.current = finishDismiss;
+
     const onTouchStart = (e: TouchEvent) => {
       if (dismissing || e.touches.length !== 1) return;
       const target = e.target as HTMLElement | null;
@@ -148,7 +157,8 @@ export const ThresholdOverview = memo(function ThresholdOverview({
         dismissTimerRef.current = null;
       }
       width = stack.clientWidth || window.innerWidth;
-      const scrollOffset = window.scrollY > 0 ? Math.min(window.scrollY, Math.max(0, detailEl.offsetHeight - 160)) : 0;
+      const scrollOffset =
+        window.scrollY > 0 ? Math.min(window.scrollY, Math.max(0, detailEl.offsetHeight - 160)) : 0;
       underlayEl.style.top = `${scrollOffset}px`;
       startX = t.clientX;
       startY = t.clientY;
@@ -167,7 +177,7 @@ export const ThresholdOverview = memo(function ThresholdOverview({
 
       if (axis === 'none') {
         if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-        if (dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        if (dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.15) {
           axis = 'horizontal';
         } else {
           axis = 'vertical';
@@ -185,9 +195,9 @@ export const ThresholdOverview = memo(function ThresholdOverview({
       lastX = t.clientX;
       lastTime = now;
 
-      // 1:1 tracking when swiping left; gentle rubber-band if pulled slightly right
+      // 1:1 tracking when swiping left-to-right; gentle rubber-band if pulled slightly left
       const nextDx =
-        dx <= 0 ? Math.max(-width, dx) : Math.min(28, (dx * 28) / (dx + 80));
+        dx >= 0 ? Math.min(width, dx) : -Math.min(24, (-dx * 24) / (-dx + 80));
       currentDx = nextDx;
       applyProgress(nextDx);
     };
@@ -203,8 +213,8 @@ export const ThresholdOverview = memo(function ThresholdOverview({
 
       if (prevAxis !== 'horizontal') return;
 
-      const pastThreshold = dx <= -width * 0.28;
-      const fastFlick = dx <= -24 && vx <= -0.35;
+      const pastThreshold = dx >= width * 0.26;
+      const fastFlick = dx >= 24 && vx >= 0.35;
       if (pastThreshold || fastFlick) {
         finishDismiss();
       } else {
@@ -227,6 +237,7 @@ export const ThresholdOverview = memo(function ThresholdOverview({
     stack.addEventListener('touchcancel', onTouchCancel, { passive: true });
 
     return () => {
+      dismissSlideRef.current = null;
       if (dismissTimerRef.current !== null) {
         window.clearTimeout(dismissTimerRef.current);
         dismissTimerRef.current = null;
@@ -575,7 +586,7 @@ export const ThresholdOverview = memo(function ThresholdOverview({
       <div
         ref={stackRef}
         data-no-pager="true"
-        className="relative overflow-x-clip -mx-3 px-3 sm:-mx-6 sm:px-6"
+        className="relative overflow-x-clip -mx-3 px-3 sm:-mx-6 sm:px-6 touch-pan-y"
       >
         <div
           ref={underlayLayerRef}
@@ -587,18 +598,20 @@ export const ThresholdOverview = memo(function ThresholdOverview({
         </div>
         <div
           ref={detailLayerRef}
-          className="relative z-10 will-change-transform"
+          className="relative z-10 -mx-3 px-3 sm:-mx-6 sm:px-6 min-h-[calc(100dvh-130px)] will-change-transform"
           style={{ backgroundColor: 'var(--ll-bg)' }}
         >
           <AccountDebitDetail
             account={detailAccount}
             entries={entries}
             currency={currency}
-            onBack={(originEl) => {
-              runNovaCircleReveal(originEl, () => {
+            onBack={() => {
+              if (dismissSlideRef.current) {
+                dismissSlideRef.current();
+              } else {
                 setDetailAccountId(null);
                 window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-              });
+              }
             }}
             onToggleInclude={onToggleInclude}
             onLogPurchase={onLogPurchase}
