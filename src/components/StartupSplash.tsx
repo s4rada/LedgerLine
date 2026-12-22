@@ -12,30 +12,35 @@ const LINE_LETTERS = ['L', 'I', 'N', 'E'] as const;
 
 export function StartupSplash({ ready, onDone }: StartupSplashProps) {
   const [minTimeElapsed, setMinTimeElapsed] = useState(false);
+  const [forceReady, setForceReady] = useState(false);
   const [exiting, setExiting] = useState(false);
 
-  // Give the dynamic logo choreography time to play out cleanly on cold launch
+  // Play the dynamic logo choreography immediately on cold launch
   useEffect(() => {
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const minMs = reduced ? 180 : 1280;
+    const minMs = reduced ? 160 : 980;
     const timer = window.setTimeout(() => setMinTimeElapsed(true), minMs);
-    return () => window.clearTimeout(timer);
+    const safetyTimer = window.setTimeout(() => setForceReady(true), 2500);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(safetyTimer);
+    };
   }, []);
 
   useEffect(() => {
-    if (!ready || !minTimeElapsed || exiting) return;
+    if ((!ready && !forceReady) || !minTimeElapsed || exiting) return;
     setExiting(true);
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const exitMs = reduced ? 120 : 420;
+    const exitMs = reduced ? 120 : 380;
     const timer = window.setTimeout(() => {
       onDone?.();
     }, exitMs);
     return () => window.clearTimeout(timer);
-  }, [ready, minTimeElapsed, exiting, onDone]);
+  }, [ready, forceReady, minTimeElapsed, exiting, onDone]);
 
   return (
     <div
@@ -55,10 +60,10 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
       <div className="ll-splash-grid pointer-events-none absolute inset-0" aria-hidden="true" />
       <div className="ll-splash-glow pointer-events-none absolute inset-0" aria-hidden="true" />
 
-      {/* Centered-bottom hero lockup matching the Cover LedgerlineLogo geometry */}
+      {/* Centered hero lockup matching the Cover LedgerlineLogo geometry */}
       <div className="relative z-10 w-full px-5 sm:px-10">
         <div
-          className={`flex flex-col items-start transition-transform duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`flex flex-col items-start transition-transform duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             exiting ? '-translate-y-4 scale-[0.98]' : 'translate-y-0 scale-100'
           }`}
         >
@@ -67,7 +72,7 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
             className="flex w-full items-stretch gap-[0.055em] py-[0.04em] font-display font-extrabold uppercase whitespace-nowrap text-white"
             style={{ fontSize: 'clamp(2.05rem, 9.6vw, 7.2rem)' }}
           >
-            {/* LEDGER — playful staggered spring pop from baseline clip */}
+            {/* LEDGER — immediate spring pop from frame 0 */}
             <span
               className="shrink-0 flex tracking-[0.015em]"
               style={{ fontSize: '1em', lineHeight: 0.78 }}
@@ -76,7 +81,7 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
                 <span key={`${char}-${idx}`} className="inline-block overflow-hidden py-[0.04em]">
                   <span
                     className="ll-splash-letter inline-block"
-                    style={{ animationDelay: `${80 + idx * 48}ms` }}
+                    style={{ animationDelay: `${idx * 24}ms` }}
                   >
                     {char}
                   </span>
@@ -94,7 +99,7 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
                   <span key={`${char}-${idx}`} className="inline-block overflow-hidden py-[0.05em]">
                     <span
                       className="ll-splash-line-letter inline-block"
-                      style={{ animationDelay: `${340 + idx * 44}ms` }}
+                      style={{ animationDelay: `${120 + idx * 24}ms` }}
                     >
                       {char}
                     </span>

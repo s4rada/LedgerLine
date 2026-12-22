@@ -657,34 +657,34 @@ html.ll-theme-switching article {
 }
 
 .ll-splash-letter {
-  opacity: 0;
-  animation: ll-splash-letter-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  opacity: 1;
+  animation: ll-splash-letter-pop 380ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
   will-change: transform, opacity;
 }
 
 .ll-splash-line-letter {
-  opacity: 0;
-  animation: ll-splash-line-pop 460ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  opacity: 1;
+  animation: ll-splash-line-pop 360ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
   will-change: transform, opacity;
 }
 
 .ll-splash-arrow-track {
-  opacity: 0;
-  animation: ll-splash-arrow-shoot 460ms cubic-bezier(0.22, 1.32, 0.36, 1) 460ms forwards;
+  opacity: 1;
+  animation: ll-splash-arrow-shoot 380ms cubic-bezier(0.22, 1.25, 0.36, 1) 180ms both;
   will-change: transform, opacity;
 }
 
 .ll-splash-arrowhead {
-  opacity: 0;
+  opacity: 1;
   transform-origin: center left;
-  animation: ll-splash-head-snap 300ms cubic-bezier(0.34, 1.65, 0.64, 1) 760ms forwards;
+  animation: ll-splash-head-snap 260ms cubic-bezier(0.34, 1.5, 0.64, 1) 360ms both;
   will-change: transform, opacity;
 }
 
 .ll-splash-spark {
   background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 70%);
   opacity: 0;
-  animation: ll-splash-spark-burst 520ms ease-out 820ms forwards;
+  animation: ll-splash-spark-burst 480ms ease-out 420ms forwards;
   will-change: transform, opacity;
 }
 
@@ -695,13 +695,13 @@ html.ll-theme-switching article {
     rgba(255, 224, 196, 0.95) 50%,
     transparent 100%
   );
-  animation: ll-splash-shimmer-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) 1.05s infinite;
+  animation: ll-splash-shimmer-sweep 1.4s cubic-bezier(0.4, 0, 0.2, 1) 520ms infinite;
   will-change: transform;
 }
 
 .ll-splash-tagline {
   opacity: 0;
-  animation: ll-splash-tagline-up 480ms cubic-bezier(0.22, 1, 0.36, 1) 660ms forwards;
+  animation: ll-splash-tagline-up 380ms cubic-bezier(0.22, 1, 0.36, 1) 220ms forwards;
   will-change: transform, opacity;
 }
 

@@ -34,7 +34,29 @@
     />
   </head>
   <body class="text-slate-900 antialiased">
-    <div id="root"></div>
+    <div id="root">
+      <div
+        style="position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;background:#FF5500;padding:0 20px;box-sizing:border-box;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#FFFFFF;user-select:none;"
+      >
+        <div style="display:flex;flex-direction:column;align-items:flex-start;width:100%;">
+          <span style="display:flex;width:100%;align-items:stretch;gap:0.055em;padding:0.04em 0;font-weight:800;text-transform:uppercase;white-space:nowrap;font-size:clamp(2.05rem,9.6vw,7.2rem);">
+            <span style="flex-shrink:0;letter-spacing:0.015em;font-size:1em;line-height:0.78;">LEDGER</span>
+            <span style="display:flex;flex:1;min-width:0;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:0.03em 0 0.035em;">
+              <span style="letter-spacing:0.02em;font-size:0.73em;line-height:0.7;">LINE</span>
+              <span style="flex:1;display:flex;align-items:center;width:62%;">
+                <span style="flex:1;height:3.25px;background:#FFFFFF;border-radius:9999px 0 0 9999px;margin-right:-0.5px;"></span>
+                <svg viewBox="0 0 8 8" preserveAspectRatio="xMaxYMid meet" style="width:auto;height:max(5.5px,0.11em);flex-shrink:0;">
+                  <path d="M0 4 H6.8 M4.1 1.4 L6.8 4 L4.1 6.6" fill="none" stroke="currentColor" stroke-width="3.25" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
+            </span>
+          </span>
+          <span style="margin-top:10px;font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:0.14em;opacity:0.9;">
+            Track your finances
+          </span>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

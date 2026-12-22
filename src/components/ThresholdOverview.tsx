@@ -23,6 +23,7 @@ import {
 } from '../types/budget';
 import { computeAccountMetrics, formatMoney, formatPercent, isAccountIncluded } from '../lib/format';
 import { AccountDebitDetail } from './AccountDebitDetail';
+import { runNovaCircleReveal } from '../lib/novaReveal';
 
 interface ThresholdOverviewProps {
   accounts: Account[];
@@ -108,7 +109,12 @@ export const ThresholdOverview = memo(function ThresholdOverview({
         account={detailAccount}
         entries={entries}
         currency={currency}
-        onBack={() => setDetailAccountId(null)}
+        onBack={(originEl) => {
+          runNovaCircleReveal(originEl, () => {
+            setDetailAccountId(null);
+            window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+          });
+        }}
         onToggleInclude={onToggleInclude}
         onLogPurchase={onLogPurchase}
         onAdjustBalance={onAdjustBalance}
@@ -205,8 +211,12 @@ export const ThresholdOverview = memo(function ThresholdOverview({
                 <div className="px-3 py-2 bg-[#FF5500] flex items-center justify-between gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      setDetailAccountId(acc.id);
+                    onClick={(e) => {
+                      const origin = e.currentTarget;
+                      runNovaCircleReveal(origin, () => {
+                        setDetailAccountId(acc.id);
+                        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+                      });
                     }}
                     className="min-w-0 flex-1 text-left group cursor-pointer"
                   >

@@ -270,6 +270,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     scale1: number;
   }
   const coverLogoAnchorRef = useRef<HTMLDivElement | null>(null);
+  const coverSubtitleAnchorRef = useRef<HTMLSpanElement | null>(null);
   const coverArrowAnchorRef = useRef<HTMLSpanElement | null>(null);
   const headerLogoAnchorRef = useRef<HTMLButtonElement | null>(null);
   const headerArrowAnchorRef = useRef<HTMLSpanElement | null>(null);
@@ -312,12 +313,14 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
   const measureLogoPositions = (): LogoMetrics | null => {
     const pageEl = page1Ref.current;
+    const trackEl = verticalTrackRef.current;
     const coverEl = coverLogoAnchorRef.current;
     const headerEl = headerLogoAnchorRef.current;
-    if (!pageEl || !coverEl || !headerEl) return null;
+    if (!pageEl || !trackEl || !coverEl || !headerEl) return null;
 
     const pageRect = pageEl.getBoundingClientRect();
-    if (pageRect.height === 0 || pageRect.width === 0) return null;
+    const trackRect = trackEl.getBoundingClientRect();
+    if (pageRect.height === 0 || pageRect.width === 0 || trackRect.height === 0) return null;
 
     const coverRect = coverEl.getBoundingClientRect();
     const headerRect = headerEl.getBoundingClientRect();
@@ -326,19 +329,21 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     const coverArrowRect = coverArrowAnchorRef.current?.getBoundingClientRect();
     const headerArrowRect = headerArrowAnchorRef.current?.getBoundingClientRect();
 
-    const pos = springPosRef.current;
+    // Divide by current track scaleY (if mid-flick velocity stretch) so anchors stay exact.
     const h = getViewportHeight();
+    const scaleY = h > 0 ? trackRect.height / (h * 2) : 1;
+    const invScaleY = scaleY > 0.5 && scaleY < 1.5 ? 1 / scaleY : 1;
 
-    const x0 = coverRect.left - pageRect.left;
-    const y0 = coverRect.top - pageRect.top - pos;
+    const x0 = coverRect.left - trackRect.left;
+    const y0 = (coverRect.top - trackRect.top) * invScaleY;
     const w0 = coverRect.width;
-    const h0 = coverRect.height;
+    const h0 = coverRect.height * invScaleY;
     const coverArrowWidth = coverArrowRect ? coverArrowRect.width : 0;
 
-    const x1 = headerRect.left - pageRect.left;
-    const y1 = headerRect.top - pageRect.top - (pos + h);
+    const x1 = headerRect.left - trackRect.left;
+    const y1 = (headerRect.top - trackRect.top) * invScaleY - h;
     const w1 = headerRect.width;
-    const h1 = headerRect.height;
+    const h1 = headerRect.height * invScaleY;
     const headerArrowWidth = headerArrowRect ? headerArrowRect.width : 0;
 
     const scale1 = h0 > 0 ? h1 / h0 : 0.25;
@@ -407,6 +412,13 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
     morphEl.style.opacity = '1';
     morphEl.style.transform = `translate3d(${curX}px, ${curY}px, 0) scale(${curScale})`;
+    // Hide the fallback static cover anchor only once the live morphing logo is painted on top
+    if (coverLogoAnchorRef.current) {
+      coverLogoAnchorRef.current.style.opacity = '0';
+    }
+    if (coverSubtitleAnchorRef.current) {
+      coverSubtitleAnchorRef.current.style.opacity = '0';
+    }
 
     // Morph container width interpolation: contracts from wide cover width down to resting header button width
     if (metrics.scale1 > 0 && metrics.w1 > 0 && metrics.w0 > 0) {
@@ -559,6 +571,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   useLayoutEffect(() => {
     if (!isHomeViewportVisible) {
       wasShowingViewportRef.current = false;
+      logoMetricsRef.current = null;
       stopSpring();
       return;
     }
@@ -584,22 +597,36 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       paintTrack(springPosRef.current, 0);
     });
 
+    const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
+    let disposed = false;
+    if (fonts?.ready) {
+      void fonts.ready.then(() => {
+        if (disposed) return;
+        measureLogoPositions();
+        paintTrack(springPosRef.current, 0);
+      });
+    }
+
     if (homeMode === 'expanded') {
       if (homeMainRef.current) {
         homeMainRef.current.scrollTop = 0;
       }
-    } else {
-      const timer = window.setTimeout(() => {
-        if (homeMainRef.current) {
-          homeMainRef.current.scrollTop = 0;
-        }
-      }, 480);
       return () => {
-        window.clearTimeout(timer);
+        disposed = true;
         window.cancelAnimationFrame(rafId);
       };
     }
-    return () => window.cancelAnimationFrame(rafId);
+
+    const timer = window.setTimeout(() => {
+      if (homeMainRef.current) {
+        homeMainRef.current.scrollTop = 0;
+      }
+    }, 480);
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(rafId);
+    };
   }, [homeMode, isHomeViewportVisible]);
 
   useEffect(() => {
@@ -1780,7 +1807,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                     >
                       <div
                         ref={coverLogoAnchorRef}
-                        className="opacity-0 pointer-events-none w-full"
+                        className="pointer-events-none w-full"
                         aria-hidden="true"
                       >
                         <LedgerlineLogo
@@ -1793,7 +1820,10 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                           }}
                         />
                       </div>
-                      <span className="opacity-0 pointer-events-none mt-2.5 text-[10px] font-medium uppercase no-underline text-white/90 tracking-wide">
+                      <span
+                        ref={coverSubtitleAnchorRef}
+                        className="pointer-events-none mt-2.5 text-[10px] font-medium uppercase no-underline text-white/90 tracking-wide"
+                      >
                         Track your finances
                       </span>
                     </button>
@@ -2369,22 +2399,14 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                           onAddAccount={openAddAccount}
                         />
 
-                        <Suspense fallback={<PanelSkeleton heightClass="h-64" />}>
-                          <WeeklyAnalyticsPanel
-                            scopedAccounts={weeklyScopeAccounts}
-                            entries={entries}
-                            currency={currency}
-                            scopeLabel={scopeLabel}
-                          />
-                        </Suspense>
-
                         <Suspense fallback={<PanelSkeleton heightClass="h-72" />}>
-                          <ChartsPanel
+                          <LedgerTable
                             accounts={accounts}
                             entries={entries}
                             currency={currency}
                             selectedAccountId={selectedAccountId}
-                            onSelectAccount={setSelectedAccountId}
+                            onDeleteEntry={handleDeleteEntry}
+                            onClearAccountFilter={() => setSelectedAccountId('all')}
                           />
                         </Suspense>
                       </>

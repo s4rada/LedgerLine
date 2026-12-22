@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useRef, useState, type TouchEvent } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -34,7 +34,7 @@ interface AccountDebitDetailProps {
   account: Account;
   entries: LedgerEntry[];
   currency: CurrencyCode;
-  onBack: () => void;
+  onBack: (originEl?: HTMLElement | null) => void;
   onToggleInclude: (accountId: string, nextValue: boolean) => Promise<void>;
   onLogPurchase: (accountId: string) => void;
   onAdjustBalance: (account: Account) => void;
@@ -167,13 +167,106 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
     }
   };
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const swipeAxisRef = useRef<'none' | 'horizontal' | 'vertical'>('none');
+  const dragXRef = useRef(0);
+
+  const resetContainerTransform = (animate: boolean) => {
+    const el = containerRef.current;
+    if (!el) return;
+    el.style.transition = animate
+      ? 'transform 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 260ms cubic-bezier(0.32, 0.72, 0, 1)'
+      : 'none';
+    el.style.transform = 'translate3d(0px, 0px, 0px)';
+    el.style.opacity = '1';
+  };
+
+  const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    touchStartRef.current = { x: t.clientX, y: t.clientY, time: Date.now() };
+    swipeAxisRef.current = 'none';
+    dragXRef.current = 0;
+  };
+
+  const handleTouchMove = (e: TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    if (!start || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+
+    if (swipeAxisRef.current === 'none') {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      // Lock horizontal only when swiping left clearly faster than vertical scroll
+      if (dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        swipeAxisRef.current = 'horizontal';
+      } else {
+        swipeAxisRef.current = 'vertical';
+        return;
+      }
+    }
+
+    if (swipeAxisRef.current !== 'horizontal') return;
+
+    const clamped = Math.min(0, Math.max(-180, dx));
+    dragXRef.current = clamped;
+
+    const el = containerRef.current;
+    if (el) {
+      el.style.transition = 'none';
+      el.style.transform = `translate3d(${clamped}px, 0px, 0px)`;
+      const progress = Math.min(1, Math.abs(clamped) / 180);
+      el.style.opacity = String(1 - progress * 0.28);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    const start = touchStartRef.current;
+    const axis = swipeAxisRef.current;
+    const dx = dragXRef.current;
+    touchStartRef.current = null;
+    swipeAxisRef.current = 'none';
+    dragXRef.current = 0;
+
+    if (!start || axis !== 'horizontal') return;
+
+    const elapsed = Math.max(1, Date.now() - start.time);
+    const velocity = Math.abs(dx) / elapsed;
+    const shouldGoBack = dx <= -72 || (dx <= -38 && velocity >= 0.35);
+
+    if (shouldGoBack) {
+      resetContainerTransform(false);
+      onBack(null);
+      return;
+    }
+
+    resetContainerTransform(true);
+  };
+
+  const handleTouchCancel = () => {
+    touchStartRef.current = null;
+    swipeAxisRef.current = 'none';
+    dragXRef.current = 0;
+    resetContainerTransform(true);
+  };
+
   return (
-    <div className="space-y-3.5 ll-view">
+    <div
+      ref={containerRef}
+      data-no-pager="true"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
+      className="space-y-3.5 ll-view will-change-transform"
+    >
       {/* Top navigation bar */}
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={onBack}
+          onClick={(e) => onBack(e.currentTarget)}
           className="ll-press inline-flex items-center gap-1 px-2.5 h-8 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-4 h-4 text-[#FF5500]" />
