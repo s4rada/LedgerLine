@@ -156,7 +156,7 @@ function preloadNavTab(tab: NavTab): void {
 function PanelSkeleton({ heightClass = 'h-56' }: { heightClass?: string }) {
   return (
     <div
-      className={`${heightClass} w-full bg-white border border-slate-200 rounded-xl animate-pulse`}
+      className={`${heightClass} w-full bg-white border border-slate-200/80 rounded-2xl animate-pulse`}
       aria-hidden="true"
     />
   );
@@ -1699,23 +1699,16 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                       key={acc.id}
                       type="button"
                       onClick={() => setSelectedAccountId(acc.id)}
-                      className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-1 text-[11px] rounded-lg transition-colors cursor-pointer ${
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 h-8 text-xs rounded-lg transition-colors cursor-pointer ${
                         selectedAccountId === acc.id
-                          ? 'bg-[#FFF2EB] font-semibold text-[#FF5500]'
+                          ? 'bg-[#FFF2EB] font-semibold text-[#C2410C]'
                           : inc
-                            ? 'text-[#FF5500] font-medium hover:bg-slate-50'
+                            ? 'text-slate-700 font-medium hover:bg-slate-50'
                             : 'text-slate-400 hover:bg-slate-50'
                       }`}
                     >
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
-                          style={{ backgroundColor: acc.color, opacity: inc ? 1 : 0.4 }}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{acc.name}</span>
-                      </span>
-                      <span className="font-mono tabular-nums shrink-0">
+                      <span className="truncate">{acc.name}</span>
+                      <span className="font-mono tabular-nums shrink-0 text-[11px] text-slate-500">
                         {formatMoney(acc.currentBalance, currency, { compact: true })}
                       </span>
                     </button>
@@ -2588,15 +2581,15 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
               ) : (
                 <>
                   {activeTab === 'analytics' && (
-                    <div className="space-y-3">
+                    <div className="space-y-3.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="inline-flex items-center gap-0.5 p-0.5 bg-white border border-slate-200 rounded-lg">
+                        <div className="inline-flex items-center gap-0.5 p-1 bg-slate-200/70 rounded-xl">
                           <button
                             type="button"
                             onClick={() => setAnalyticsView('overview')}
-                            className={`ll-press px-2.5 h-7 text-[11px] font-semibold rounded-md whitespace-nowrap cursor-pointer ${
+                            className={`ll-press px-3 h-7.5 text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer transition-colors ${
                               analyticsView === 'overview'
-                                ? 'bg-[#FF5500] text-white'
+                                ? 'bg-white text-slate-900 shadow-xs'
                                 : 'text-slate-600 hover:text-slate-900'
                             }`}
                           >
@@ -2605,9 +2598,9 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                           <button
                             type="button"
                             onClick={() => setAnalyticsView('activity')}
-                            className={`ll-press px-2.5 h-7 text-[11px] font-semibold rounded-md whitespace-nowrap cursor-pointer ${
+                            className={`ll-press px-3 h-7.5 text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer transition-colors ${
                               analyticsView === 'activity'
-                                ? 'bg-[#FF5500] text-white'
+                                ? 'bg-white text-slate-900 shadow-xs'
                                 : 'text-slate-600 hover:text-slate-900'
                             }`}
                           >
@@ -2618,15 +2611,15 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                         <button
                           type="button"
                           onClick={() => openForecast()}
-                          className="ll-press inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-md hover:bg-[#FFE6D8] whitespace-nowrap cursor-pointer"
+                          className="ll-press inline-flex items-center gap-1.5 px-3 h-9 text-xs font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-xl hover:bg-[#FFE6D8] whitespace-nowrap cursor-pointer"
                         >
-                          <Sparkles className="w-3 h-3" />
+                          <Sparkles className="w-3.5 h-3.5" />
                           Forecast
                         </button>
                       </div>
 
                       {analyticsView === 'overview' ? (
-                        <div key="analytics-overview" className="ll-view space-y-3">
+                        <div key="analytics-overview" className="ll-view space-y-3.5">
                           <Suspense fallback={<PanelSkeleton heightClass="h-64" />}>
                             <AccountsDistributionCard
                               accounts={accounts}
@@ -2654,15 +2647,15 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                           </Suspense>
                         </div>
                       ) : (
-                        <div key="analytics-activity" className="ll-view space-y-2.5">
+                        <div key="analytics-activity" className="ll-view space-y-3">
                           <div className="flex items-center justify-between gap-2">
-                            <div className="inline-flex items-center gap-0.5 p-0.5 bg-white border border-slate-200 rounded-lg">
+                            <div className="inline-flex items-center gap-0.5 p-1 bg-slate-200/70 rounded-xl">
                               <button
                                 type="button"
                                 onClick={() => setActivityView('entries')}
-                                className={`ll-press px-2.5 h-7 text-[11px] font-semibold rounded-md whitespace-nowrap cursor-pointer ${
+                                className={`ll-press px-3 h-7.5 text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer transition-colors ${
                                   activityView === 'entries'
-                                    ? 'bg-[#FF5500] text-white'
+                                    ? 'bg-white text-slate-900 shadow-xs'
                                     : 'text-slate-600 hover:text-slate-900'
                                 }`}
                               >
@@ -2671,9 +2664,9 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                               <button
                                 type="button"
                                 onClick={() => setActivityView('budgets')}
-                                className={`ll-press px-2.5 h-7 text-[11px] font-semibold rounded-md whitespace-nowrap cursor-pointer ${
+                                className={`ll-press px-3 h-7.5 text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer transition-colors ${
                                   activityView === 'budgets'
-                                    ? 'bg-[#FF5500] text-white'
+                                    ? 'bg-white text-slate-900 shadow-xs'
                                     : 'text-slate-600 hover:text-slate-900'
                                 }`}
                               >
@@ -2685,9 +2678,9 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                               <button
                                 type="button"
                                 onClick={openAddBudget}
-                                className="ll-press inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-md hover:bg-[#FFE6D8] whitespace-nowrap cursor-pointer"
+                                className="ll-press inline-flex items-center gap-1.5 px-3 h-9 text-xs font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-xl hover:bg-[#FFE6D8] whitespace-nowrap cursor-pointer"
                               >
-                                <CalendarClock className="w-3 h-3" />
+                                <CalendarClock className="w-3.5 h-3.5" />
                                 <span className="hidden sm:inline">Set time budget</span>
                                 <span className="sm:hidden">Budget</span>
                               </button>

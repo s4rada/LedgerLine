@@ -65,8 +65,8 @@ export const AccountsDistributionCard = memo(function AccountsDistributionCard({
   }, [accounts, collapsed, totalPositiveBalance]);
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
-      <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-slate-100">
+    <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
         <button
           type="button"
           onClick={() => setCollapsed((prev) => !prev)}
@@ -169,7 +169,7 @@ export const AccountsDistributionCard = memo(function AccountsDistributionCard({
                 </div>
               </div>
 
-              <ul className="space-y-1.5 min-w-0">
+              <ul className="space-y-1 min-w-0">
                 {slices.map((row) => {
                   const isActive = selectedAccountId === row.id;
                   return (
@@ -177,33 +177,33 @@ export const AccountsDistributionCard = memo(function AccountsDistributionCard({
                       <button
                         type="button"
                         onClick={() => onSelectAccount(isActive ? 'all' : row.id)}
-                        className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                        className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                           isActive
-                            ? 'border-[#FF5500] bg-[#FFF2EB]'
-                            : 'border-slate-100 hover:bg-slate-50'
+                            ? 'border-[#FFD0B8] bg-[#FFF2EB]'
+                            : 'border-transparent hover:bg-slate-50'
                         }`}
                       >
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           <span
                             className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: row.color }}
                           />
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-slate-900 truncate">
+                            <p className="text-[13px] font-semibold text-slate-900 truncate">
                               {row.name}
                             </p>
                             {row.institution && (
-                              <p className="text-[10px] text-slate-500 truncate">
+                              <p className="text-[11px] text-slate-500 truncate">
                                 {row.institution}
                               </p>
                             )}
                           </div>
                         </div>
                         <div className="text-right shrink-0 font-mono tabular-nums">
-                          <p className="text-xs font-semibold text-slate-900">
+                          <p className="text-[13px] font-semibold text-slate-900">
                             {formatMoney(row.value, currency, { compact: row.value >= 100000 })}
                           </p>
-                          <p className="text-[10px] text-slate-500">{row.share.toFixed(1)}%</p>
+                          <p className="text-[11px] text-slate-500">{row.share.toFixed(1)}%</p>
                         </div>
                       </button>
                     </li>

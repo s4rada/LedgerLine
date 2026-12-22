@@ -109,7 +109,7 @@ export function AuthGate({ onSignIn, onGuestSignIn }: AuthGateProps) {
               type="button"
               onClick={handleClick}
               disabled={submitting !== null}
-              className="inline-flex items-center justify-center gap-3 px-6 py-3 text-sm font-semibold text-slate-950 bg-[#FF5500] rounded-lg hover:bg-[#E64D00] disabled:opacity-60 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-3 px-6 h-11 text-sm font-semibold text-white bg-[#FF5500] rounded-xl hover:bg-[#E64D00] disabled:opacity-60 transition-colors cursor-pointer shadow-xs"
             >
               {submitting === 'google' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

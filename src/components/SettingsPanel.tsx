@@ -103,30 +103,30 @@ export function SettingsPanel({
   };
 
   return (
-    <div className="space-y-3 max-w-xl">
-      <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-3">
-        <div className="pb-2 border-b border-slate-100">
-          <h2 className="text-sm font-semibold text-slate-900">Preferences</h2>
-          <p className="text-[11px] text-slate-500">
-            Display currency, theme, and Home layout.
+    <div className="space-y-4 max-w-2xl">
+      <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="pb-3 border-b border-slate-100">
+          <h2 className="text-base font-semibold text-slate-900 tracking-tight">Preferences</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Display currency, appearance, and home screen layout.
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             <label
               htmlFor="settings-currency-select"
-              className="block text-xs font-medium text-slate-900"
+              className="block text-sm font-medium text-slate-900"
             >
               Display currency
             </label>
-            <p className="text-[11px] text-slate-500">Applied across all totals and charts.</p>
+            <p className="text-xs text-slate-500">Applied across all totals and charts.</p>
           </div>
           <select
             id="settings-currency-select"
             value={currency}
             onChange={(e) => void onChangeCurrency(e.target.value as CurrencyCode)}
-            className="w-full sm:w-56 px-2.5 h-8 text-xs font-medium text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/30 focus:border-[#FF5500]"
+            className="w-full sm:w-60 px-3 h-10 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF5500]/25 focus:border-[#FF5500]"
           >
             {CURRENCIES.map((code) => (
               <option key={code} value={code}>
@@ -136,9 +136,12 @@ export function SettingsPanel({
           </select>
         </div>
 
-        <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
-          <p className="text-xs font-medium text-slate-900">Appearance</p>
-          <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg max-w-xs">
+        <div className="pt-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <p className="text-sm font-medium text-slate-900">Appearance</p>
+            <p className="text-xs text-slate-500">Choose light, charcoal dark, or pure black.</p>
+          </div>
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl sm:w-64">
             {(
               [
                 { id: 'light', label: 'Light', Icon: Sun },
@@ -152,15 +155,13 @@ export function SettingsPanel({
                   key={id}
                   type="button"
                   onClick={() => onChangeThemeMode(id)}
-                  className={`flex-1 h-8 px-2 inline-flex items-center justify-center gap-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`flex-1 h-8 px-2.5 inline-flex items-center justify-center gap-1 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                     active
-                      ? id === 'amoled'
-                        ? 'bg-black text-white ring-1 ring-[#FF5500]'
-                        : 'bg-[#FF5500] text-white'
+                      ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <Icon className="w-3 h-3 shrink-0" />
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#FF5500]' : ''}`} />
                   {label}
                 </button>
               );
@@ -168,15 +169,18 @@ export function SettingsPanel({
           </div>
         </div>
 
-        <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
-          <p className="text-xs font-medium text-slate-900">Home layout</p>
-          <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg max-w-xs">
+        <div className="pt-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <p className="text-sm font-medium text-slate-900">Home layout</p>
+            <p className="text-xs text-slate-500">Open on the full cover or straight to your summary.</p>
+          </div>
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl sm:w-56">
             <button
               type="button"
               onClick={() => onChangeHomeMode('split')}
-              className={`flex-1 h-8 px-2.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
+              className={`flex-1 h-8 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                 homeMode === 'split'
-                  ? 'bg-[#FF5500] text-white'
+                  ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -185,9 +189,9 @@ export function SettingsPanel({
             <button
               type="button"
               onClick={() => onChangeHomeMode('expanded')}
-              className={`flex-1 h-8 px-2.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
+              className={`flex-1 h-8 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                 homeMode === 'expanded'
-                  ? 'bg-[#FF5500] text-white'
+                  ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -197,37 +201,37 @@ export function SettingsPanel({
         </div>
       </section>
 
-      <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
-        <div className="flex items-center justify-between gap-3">
+      <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-slate-900">Install App</h2>
-            <p className="text-[11px] text-slate-500">
-              Add Ledgerline to your iPhone, Android, or desktop Home Screen.
+            <p className="text-xs text-slate-500 mt-0.5">
+              Add Ledgerline to your Home Screen for instant one-tap access.
             </p>
           </div>
           <PWAInstallButton variant="settings" />
         </div>
       </section>
 
-      <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-2.5">
+      <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-slate-900">Account</h2>
-            <p className="text-xs text-slate-700 truncate">
+            <p className="text-sm font-medium text-slate-800 truncate mt-0.5">
               {isGuest ? 'Guest session' : userDisplayName || 'Signed in with Google'}
             </p>
-            <p className="text-[11px] text-slate-500 truncate">
+            <p className="text-xs text-slate-500 truncate">
               {isGuest ? 'Link Google to keep your data across devices' : userEmail}
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {isGuest && (
               <button
                 type="button"
                 disabled={linking}
                 onClick={() => void handleLinkClick()}
-                className="inline-flex items-center justify-center px-3 h-8 text-xs font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center justify-center px-3.5 h-9 text-xs font-semibold text-white bg-[#FF5500] rounded-xl hover:bg-[#E64D00] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
               >
                 {linking ? 'Linking...' : 'Link Google'}
               </button>
@@ -235,22 +239,22 @@ export function SettingsPanel({
             <button
               type="button"
               onClick={() => void onSignOut()}
-              className="inline-flex items-center justify-center gap-1.5 px-3 h-8 text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sign out
             </button>
           </div>
         </div>
-        {linkError && <p className="text-[11px] font-medium text-red-700">{linkError}</p>}
+        {linkError && <p className="text-xs font-medium text-red-700">{linkError}</p>}
       </section>
 
       {/* Danger Zone: Reset All Data with Email/Token Confirmation */}
-      <section className="bg-white border border-red-200 rounded-xl p-3.5 sm:p-4 space-y-2.5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <section className="bg-white border border-red-200/80 rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-red-700">Reset all data</h2>
-            <p className="text-[11px] text-slate-600">
+            <p className="text-xs text-slate-500 mt-0.5">
               Permanently delete all accounts, entries, and budget history.
             </p>
           </div>
@@ -260,7 +264,7 @@ export function SettingsPanel({
               type="button"
               disabled={!expectedToken}
               onClick={handleOpenConfirm}
-              className="inline-flex items-center justify-center gap-1.5 px-3 h-8 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl hover:bg-red-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Reset all

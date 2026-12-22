@@ -47,7 +47,7 @@ export const WeeklyAnalyticsPanel = memo(function WeeklyAnalyticsPanel({
   const recentWeeksReversed = useMemo(() => weeks.slice().reverse().slice(0, 6), [weeks]);
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-3">
+    <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-3.5">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -76,9 +76,9 @@ export const WeeklyAnalyticsPanel = memo(function WeeklyAnalyticsPanel({
       {!collapsed && (
         <>
           {/* This week 3-stat strip */}
-      <div className="grid grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-3 gap-3">
         <div className="min-w-0">
-          <p className="text-[10px] sm:text-[11px] text-slate-500 mb-0.5 truncate">This wk net</p>
+          <p className="text-[11px] text-slate-500 mb-0.5 truncate">This wk net</p>
           <p
             className={`font-mono text-sm sm:text-lg font-semibold tabular-nums truncate ${
               thisWeek.net > 0.004
@@ -93,7 +93,7 @@ export const WeeklyAnalyticsPanel = memo(function WeeklyAnalyticsPanel({
         </div>
 
         <div className="min-w-0">
-          <p className="text-[10px] sm:text-[11px] text-slate-500 mb-0.5 truncate">Gone up</p>
+          <p className="text-[11px] text-slate-500 mb-0.5 truncate">Gone up</p>
           <p className="font-mono text-sm sm:text-lg font-semibold text-emerald-700 tabular-nums inline-flex items-center gap-0.5 truncate">
             <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{formatMoney(thisWeek.gained, currency)}</span>
@@ -101,7 +101,7 @@ export const WeeklyAnalyticsPanel = memo(function WeeklyAnalyticsPanel({
         </div>
 
         <div className="min-w-0">
-          <p className="text-[10px] sm:text-[11px] text-slate-500 mb-0.5 truncate">Gone down</p>
+          <p className="text-[11px] text-slate-500 mb-0.5 truncate">Gone down</p>
           <p className="font-mono text-sm sm:text-lg font-semibold text-red-700 tabular-nums inline-flex items-center gap-0.5 truncate">
             <ArrowDownRight className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{formatMoney(thisWeek.dropped, currency)}</span>
@@ -177,31 +177,31 @@ export const WeeklyAnalyticsPanel = memo(function WeeklyAnalyticsPanel({
       </div>
 
       {/* Week-by-week compact breakdown */}
-      <div className="border-t border-slate-100 pt-2 overflow-x-auto">
-        <table className="w-full text-left border-collapse text-[11px]">
+      <div className="border-t border-slate-100 pt-2.5 overflow-x-auto">
+        <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="text-slate-500 font-medium">
-              <th className="py-1 pr-2 whitespace-nowrap">Week</th>
-              <th className="py-1 px-2 text-right whitespace-nowrap">Up</th>
-              <th className="py-1 px-2 text-right whitespace-nowrap">Down</th>
-              <th className="py-1 pl-2 text-right whitespace-nowrap">Net</th>
+            <tr className="text-slate-500 font-medium text-[11px]">
+              <th className="py-1.5 pr-2 whitespace-nowrap">Week</th>
+              <th className="py-1.5 px-2 text-right whitespace-nowrap">Up</th>
+              <th className="py-1.5 px-2 text-right whitespace-nowrap">Down</th>
+              <th className="py-1.5 pl-2 text-right whitespace-nowrap">Net</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {recentWeeksReversed.map((wk) => (
               <tr key={wk.weekStartIso}>
-                <td className="py-1 pr-2 text-slate-700 whitespace-nowrap">
+                <td className="py-2 pr-2 text-slate-700 whitespace-nowrap">
                   <span className="font-medium text-slate-900">{wk.label}</span>
                   <span className="hidden sm:inline text-slate-400"> · {wk.rangeLabel}</span>
                 </td>
-                <td className="py-1 px-2 text-right font-mono text-emerald-700 tabular-nums whitespace-nowrap">
+                <td className="py-2 px-2 text-right font-mono text-emerald-700 tabular-nums whitespace-nowrap">
                   {wk.gained > 0 ? `+${formatMoney(wk.gained, currency)}` : '—'}
                 </td>
-                <td className="py-1 px-2 text-right font-mono text-red-700 tabular-nums whitespace-nowrap">
+                <td className="py-2 px-2 text-right font-mono text-red-700 tabular-nums whitespace-nowrap">
                   {wk.dropped > 0 ? `-${formatMoney(wk.dropped, currency)}` : '—'}
                 </td>
                 <td
-                  className={`py-1 pl-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap ${
+                  className={`py-2 pl-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap ${
                     wk.net > 0.004
                       ? 'text-emerald-700'
                       : wk.net < -0.004

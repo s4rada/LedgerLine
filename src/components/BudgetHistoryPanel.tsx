@@ -84,17 +84,17 @@ export function BudgetHistoryPanel({
   };
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-      <div className="px-3.5 py-2.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <section className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden">
+      <div className="px-4 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900">Budget History</h2>
-          <p className="text-[11px] text-slate-500">
+          <h2 className="text-[15px] font-semibold text-slate-900 tracking-tight">Budget History</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
             Active, completed, and archived budgets.
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg">
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-xl">
             {(
               [
                 ['all', 'All'],
@@ -164,31 +164,28 @@ export function BudgetHistoryPanel({
                   : progress.pctUsed >= 80
                     ? '#D97706'
                     : '#FF5500';
-            const badgeStyle =
+            const statusTextClass =
               progress.state === 'over'
-                ? 'text-red-700 border-red-200 bg-red-50'
+                ? 'text-red-700'
                 : progress.state === 'ended'
-                  ? 'text-emerald-700 border-emerald-200 bg-emerald-50'
-                  : progress.state === 'upcoming'
-                    ? 'text-slate-600 border-slate-200 bg-slate-50'
-                    : progress.state === 'archived'
-                      ? 'text-slate-500 border-slate-200 bg-slate-50'
-                      : 'text-[#C2410C] border-[#FFD0B8] bg-[#FFF2EB]';
+                  ? 'text-emerald-700'
+                  : progress.state === 'upcoming' || progress.state === 'archived'
+                    ? 'text-slate-500'
+                    : 'text-[#C2410C]';
 
             return (
               <div
                 key={budget.id}
-                className="px-3.5 py-2.5 hover:bg-slate-50/60 transition-colors"
+                className="px-4 py-3.5 hover:bg-slate-50/60 transition-colors"
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center flex-wrap gap-1.5">
-                      <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
+                    <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
+                      <p className="text-sm font-semibold text-slate-900 truncate">
                         {budget.name}
                       </p>
-                      <span
-                        className={`inline-flex items-center px-1.5 py-0.5 text-[9px] font-semibold rounded border whitespace-nowrap ${badgeStyle}`}
-                      >
+                      <span className="text-slate-300 text-xs" aria-hidden="true">·</span>
+                      <span className={`text-xs font-medium whitespace-nowrap ${statusTextClass}`}>
                         {progress.stateLabel}
                       </span>
                     </div>
@@ -196,9 +193,9 @@ export function BudgetHistoryPanel({
                       <span className="font-mono tabular-nums">
                         {formatDateRangeShort(budget.startDate, budget.endDate)}
                       </span>
-                      <span className="text-slate-300">·</span>
+                      <span className="text-slate-300" aria-hidden="true">·</span>
                       <span className="truncate">{scopeName}</span>
-                      <span className="text-slate-300">·</span>
+                      <span className="text-slate-300" aria-hidden="true">·</span>
                       <span>
                         {progress.entryCount} {progress.entryCount === 1 ? 'tx' : 'txs'}
                       </span>
@@ -207,7 +204,7 @@ export function BudgetHistoryPanel({
 
                   <div className="text-right shrink-0">
                     <p
-                      className={`font-mono text-xs sm:text-sm font-semibold tabular-nums ${
+                      className={`font-mono text-sm font-semibold tabular-nums ${
                         over ? 'text-red-700' : 'text-emerald-700'
                       }`}
                     >

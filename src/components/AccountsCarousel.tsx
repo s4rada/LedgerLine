@@ -205,7 +205,7 @@ export const AccountsCarousel = memo(function AccountsCarousel({
             <article
               key={acc.id}
               data-account-card="true"
-              className={`snap-start shrink-0 w-[calc(50%-4px)] sm:w-[calc(33.333%-6px)] rounded-xl border shadow-xs overflow-hidden transition-colors ${
+              className={`snap-start shrink-0 w-[calc(50%-4px)] sm:w-[calc(33.333%-6px)] rounded-2xl border shadow-xs overflow-hidden transition-colors ${
                 isSelected
                   ? 'bg-[#FFF2EB]/55 border-[#FF5500]'
                   : included

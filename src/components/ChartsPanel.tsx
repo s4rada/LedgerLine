@@ -160,7 +160,7 @@ export const ChartsPanel = memo(function ChartsPanel({
   return (
     <div className="space-y-3.5">
       {/* Primary Trend Chart: Balance vs. Baseline & Threshold Floor */}
-      <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
+      <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-1.5 min-w-0">
             <button
@@ -189,7 +189,7 @@ export const ChartsPanel = memo(function ChartsPanel({
               id="chart-account-filter"
               value={selectedAccountId}
               onChange={(e) => onSelectAccount(e.target.value)}
-              className="px-2.5 h-8 text-[11px] font-medium text-slate-800 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+              className="px-3 h-9 text-xs font-medium text-slate-800 bg-white border border-slate-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
             >
               <option value="all">Included accounts</option>
               {accounts.map((acc) => (
@@ -334,7 +334,7 @@ export const ChartsPanel = memo(function ChartsPanel({
 
       {/* Secondary Chart Pair: Account Comparison & Category Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
-        <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col">
+        <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-col">
           <div className="pb-2.5 border-b border-slate-100 flex items-center gap-1.5 min-w-0">
             <button
               type="button"
@@ -435,7 +435,7 @@ export const ChartsPanel = memo(function ChartsPanel({
           )}
         </section>
 
-        <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col">
+        <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-col">
           <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-slate-100">
             <button
               type="button"

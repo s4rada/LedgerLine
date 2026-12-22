@@ -78,21 +78,22 @@ export const LedgerTable = memo(function LedgerTable({
   };
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-      <div className="px-3.5 py-2.5 border-b border-slate-100 flex flex-col gap-2">
+    <section className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden">
+      <div className="px-4 py-3.5 border-b border-slate-100 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <h2 className="text-sm font-semibold text-slate-900">Activity</h2>
+            <h2 className="text-[15px] font-semibold text-slate-900 tracking-tight">Activity</h2>
             {selectedAccountId !== 'all' && (
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FFF2EB] text-[#C2410C] border border-[#FFD0B8] max-w-[200px]">
-                <span className="truncate">
-                  {accountMap.get(selectedAccountId)?.name ?? 'Filtered account'}
+              <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
+                <span aria-hidden="true">·</span>
+                <span className="truncate font-medium text-slate-700">
+                  {accountMap.get(selectedAccountId)?.name ?? 'Filtered'}
                 </span>
                 {onClearAccountFilter && (
                   <button
                     type="button"
                     onClick={onClearAccountFilter}
-                    className="underline hover:text-[#9A3412] shrink-0 cursor-pointer"
+                    className="text-[#C2410C] font-semibold hover:underline shrink-0 cursor-pointer"
                   >
                     Show all
                   </button>
@@ -100,26 +101,26 @@ export const LedgerTable = memo(function LedgerTable({
               </span>
             )}
           </div>
-          <span className="text-[11px] text-slate-500 tabular-nums font-mono">
+          <span className="text-xs text-slate-500 tabular-nums font-mono">
             {selectedAccountId !== 'all' && filtered.length !== entries.length
-              ? `${filtered.length} of ${entries.length} entries`
+              ? `${filtered.length} of ${entries.length}`
               : `${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'}`}
           </span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-1.5">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search notes, categories, accounts..."
-              className="w-full pl-8 pr-2.5 h-7.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+              className="w-full pl-8.5 pr-3 h-9 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
             />
           </div>
 
-          <div className="grid grid-cols-4 gap-0.5 p-0.5 bg-slate-100 rounded-lg shrink-0 sm:flex">
+          <div className="grid grid-cols-4 gap-0.5 p-1 bg-slate-100 rounded-xl shrink-0 sm:flex">
             {(
               [
                 ['all', 'All'],
@@ -132,7 +133,7 @@ export const LedgerTable = memo(function LedgerTable({
                 key={val}
                 type="button"
                 onClick={() => setKindFilter(val)}
-                className={`px-2 h-6.5 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-3 h-7 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                   kindFilter === val
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -177,38 +178,31 @@ export const LedgerTable = memo(function LedgerTable({
             return (
               <div
                 key={entry.id}
-                className="ll-row-cv px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50/70 transition-colors"
+                className="ll-row-cv px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
               >
-                <div className="flex items-start gap-2 min-w-0 flex-1">
-                  <span
-                    className="inline-block w-1.5 h-1.5 rounded-full mt-1.5 shrink-0"
-                    style={{ backgroundColor: acc?.color ?? '#94A3B8' }}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-medium text-slate-900 truncate leading-snug">
-                      {entry.note || entry.category}
-                    </p>
-                    <p className="text-[10px] text-slate-500 truncate">
-                      <span className="font-mono tabular-nums">{formatShortDate(entry.entryDate)}</span>
-                      {' · '}
-                      <span>{acc?.name ?? 'Removed'}</span>
-                      {' · '}
-                      <span>{entry.category}</span>
-                    </p>
-                  </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-medium text-slate-900 truncate leading-snug">
+                    {entry.note || entry.category}
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                    <span className="font-mono tabular-nums">{formatShortDate(entry.entryDate)}</span>
+                    <span aria-hidden="true"> · </span>
+                    <span>{acc?.name ?? 'Removed'}</span>
+                    <span aria-hidden="true"> · </span>
+                    <span>{entry.category}</span>
+                  </p>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <div className="text-right">
                     <p
-                      className={`font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${
+                      className={`font-mono text-[13px] font-semibold tabular-nums whitespace-nowrap ${
                         positive ? 'text-emerald-700' : 'text-red-700'
                       }`}
                     >
                       {formatMoney(entry.amount, currency, { signed: true })}
                     </p>
-                    <p className="font-mono text-[9px] text-slate-400 tabular-nums whitespace-nowrap">
+                    <p className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
                       Bal {formatMoney(entry.resultingBalance, currency, { compact: Math.abs(entry.resultingBalance) >= 10000 })}
                     </p>
                   </div>
@@ -219,14 +213,14 @@ export const LedgerTable = memo(function LedgerTable({
                         type="button"
                         disabled={deletingId === entry.id}
                         onClick={() => handleConfirmDelete(entry)}
-                        className="px-2 h-6 text-[10px] font-semibold text-white bg-red-700 rounded hover:bg-red-800 disabled:opacity-60 cursor-pointer"
+                        className="px-2.5 h-8 text-xs font-semibold text-white bg-red-700 rounded-lg hover:bg-red-800 disabled:opacity-60 cursor-pointer"
                       >
                         {deletingId === entry.id ? '...' : 'Revert'}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmId(null)}
-                        className="px-1.5 h-6 text-[10px] font-medium text-slate-600 hover:bg-slate-100 rounded cursor-pointer"
+                        className="px-2 h-8 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
                       >
                         No
                       </button>
@@ -237,7 +231,7 @@ export const LedgerTable = memo(function LedgerTable({
                       onClick={() => setConfirmId(entry.id)}
                       aria-label="Delete entry and revert balance"
                       title="Delete entry and revert balance"
-                      className="p-1 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer shrink-0"
+                      className="w-8 h-8 inline-flex items-center justify-center text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
