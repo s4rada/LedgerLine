@@ -15,6 +15,7 @@ interface LedgerTableProps {
   currency: CurrencyCode;
   selectedAccountId: string | 'all';
   onDeleteEntry: (entry: LedgerEntry) => Promise<void>;
+  onClearAccountFilter?: () => void;
 }
 
 export function LedgerTable({
@@ -23,6 +24,7 @@ export function LedgerTable({
   currency,
   selectedAccountId,
   onDeleteEntry,
+  onClearAccountFilter,
 }: LedgerTableProps) {
   const [kindFilter, setKindFilter] = useState<'all' | EntryKind>('all');
   const [search, setSearch] = useState('');
@@ -62,10 +64,30 @@ export function LedgerTable({
   return (
     <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
       <div className="px-3.5 py-2.5 border-b border-slate-100 flex flex-col gap-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900">Activity</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="text-sm font-semibold text-slate-900">Activity</h2>
+            {selectedAccountId !== 'all' && (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FFF2EB] text-[#C2410C] border border-[#FFD0B8] max-w-[200px]">
+                <span className="truncate">
+                  {accountMap.get(selectedAccountId)?.name ?? 'Filtered account'}
+                </span>
+                {onClearAccountFilter && (
+                  <button
+                    type="button"
+                    onClick={onClearAccountFilter}
+                    className="underline hover:text-[#9A3412] shrink-0 cursor-pointer"
+                  >
+                    Show all
+                  </button>
+                )}
+              </span>
+            )}
+          </div>
           <span className="text-[11px] text-slate-500 tabular-nums font-mono">
-            {filtered.length} {filtered.length === 1 ? 'entry' : 'entries'}
+            {selectedAccountId !== 'all' && filtered.length !== entries.length
+              ? `${filtered.length} of ${entries.length} entries`
+              : `${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'}`}
           </span>
         </div>
 
@@ -109,12 +131,27 @@ export function LedgerTable({
 
       {filtered.length === 0 ? (
         <div className="px-4 py-8 text-center">
-          <p className="text-xs font-medium text-slate-700">No matching entries</p>
+          <p className="text-xs font-medium text-slate-700">
+            {selectedAccountId !== 'all' && entries.length > 0
+              ? `No entries for ${accountMap.get(selectedAccountId)?.name ?? 'this account'}`
+              : 'No matching entries'}
+          </p>
           <p className="text-[11px] text-slate-500 mt-1">
             {entries.length === 0
               ? 'Log a purchase or balance update to start building history.'
-              : 'Try clearing your search or changing the filter.'}
+              : selectedAccountId !== 'all'
+                ? `${entries.length} ${entries.length === 1 ? 'entry exists' : 'entries exist'} in other accounts.`
+                : 'Try clearing your search or changing the filter.'}
           </p>
+          {selectedAccountId !== 'all' && entries.length > 0 && onClearAccountFilter && (
+            <button
+              type="button"
+              onClick={onClearAccountFilter}
+              className="mt-3 inline-flex items-center px-3 h-7.5 text-[11px] font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-lg hover:bg-[#FFE6D8] cursor-pointer"
+            >
+              Show all {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
+            </button>
+          )}
         </div>
       ) : (
         <div className="divide-y divide-slate-100">

@@ -207,9 +207,6 @@ export const ThresholdOverview = memo(function ThresholdOverview({
                     type="button"
                     onClick={() => {
                       setDetailAccountId(acc.id);
-                      if (selectedAccountId !== acc.id) {
-                        onSelectAccount(acc.id);
-                      }
                     }}
                     className="min-w-0 flex-1 text-left group cursor-pointer"
                   >

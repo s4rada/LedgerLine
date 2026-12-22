@@ -108,6 +108,10 @@ const SpendingCalendar = lazy(() =>
 const DaySpendingModal = lazy(() =>
   import('./components/DaySpendingModal').then((m) => ({ default: m.DaySpendingModal })),
 );
+const loadAccountsDistributionCard = () =>
+  import('./components/AccountsDistributionCard').then((m) => ({
+    default: m.AccountsDistributionCard,
+  }));
 const loadWeeklyAnalyticsPanel = () =>
   import('./components/WeeklyAnalyticsPanel').then((m) => ({ default: m.WeeklyAnalyticsPanel }));
 const loadChartsPanel = () =>
@@ -121,6 +125,7 @@ const loadBudgetHistoryPanel = () =>
 const loadSettingsPanel = () =>
   import('./components/SettingsPanel').then((m) => ({ default: m.SettingsPanel }));
 
+const AccountsDistributionCard = lazy(loadAccountsDistributionCard);
 const WeeklyAnalyticsPanel = lazy(loadWeeklyAnalyticsPanel);
 const ChartsPanel = lazy(loadChartsPanel);
 const ThresholdOverview = lazy(loadThresholdOverview);
@@ -136,6 +141,7 @@ const SettingsPanel = lazy(loadSettingsPanel);
 
 function preloadNavTab(tab: NavTab): void {
   if (tab === 'analytics') {
+    void loadAccountsDistributionCard();
     void loadWeeklyAnalyticsPanel();
     void loadChartsPanel();
     void loadLedgerTable();
@@ -2217,51 +2223,51 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                       </section>
                     ) : (
                       <>
-                        <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">
-                          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                        <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 lg:p-7">
+                          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 sm:gap-6">
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
+                              <div className="flex items-center gap-2 flex-wrap">
                                 <button
                                   type="button"
                                   onClick={() =>
                                     openAccountsPopup(selectedAccount ? selectedAccount.id : null)
                                   }
-                                  className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#C2410C] hover:underline cursor-pointer"
+                                  className="inline-flex items-center gap-0.5 text-xs sm:text-[13px] font-semibold text-[#C2410C] hover:underline cursor-pointer"
                                 >
                                   <span>
                                     {selectedAccount
                                       ? `${selectedAccount.name} total`
                                       : `Included total (${includedAccounts.length} of ${accounts.length})`}
                                   </span>
-                                  <ChevronRight className="w-3 h-3" />
+                                  <ChevronRight className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={toggleHideTotal}
                                   aria-label={hideTotal ? 'Show total value' : 'Hide total value'}
                                   title={hideTotal ? 'Show total' : 'Hide total'}
-                                  className="p-0.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors cursor-pointer"
+                                  className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
                                 >
                                   {hideTotal ? (
-                                    <Eye className="w-3.5 h-3.5" />
+                                    <Eye className="w-4 h-4" />
                                   ) : (
-                                    <EyeOff className="w-3.5 h-3.5" />
+                                    <EyeOff className="w-4 h-4" />
                                   )}
                                 </button>
                                 {selectedAccount && (
                                   <button
                                     type="button"
                                     onClick={() => setSelectedAccountId('all')}
-                                    className="text-[11px] font-medium text-slate-600 underline hover:text-slate-900 cursor-pointer"
+                                    className="text-xs font-medium text-slate-600 underline hover:text-slate-900 cursor-pointer"
                                   >
                                     Show included
                                   </button>
                                 )}
                               </div>
-                              <p className="font-mono text-2xl sm:text-3xl font-semibold text-slate-900 tabular-nums mt-0.5">
+                              <p className="font-mono text-4xl sm:text-5xl lg:text-[52px] font-bold text-slate-900 tabular-nums tracking-tight leading-none mt-2">
                                 {hideTotal ? '••••••' : formatMoney(summary.totalCurrent, currency)}
                               </p>
-                              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px]">
+                              <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm">
                                 {hideTotal ? (
                                   <span className="font-mono text-slate-400 tabular-nums">
                                     Total hidden
@@ -2269,7 +2275,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                 ) : (
                                   <>
                                     <span
-                                      className={`inline-flex items-center gap-0.5 font-mono font-medium tabular-nums ${
+                                      className={`inline-flex items-center gap-0.5 font-mono font-semibold tabular-nums ${
                                         summary.totalDelta > 0.004
                                           ? 'text-emerald-700'
                                           : summary.totalDelta < -0.004
@@ -2278,9 +2284,9 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                       }`}
                                     >
                                       {summary.totalDelta > 0.004 ? (
-                                        <ArrowUpRight className="w-3 h-3" />
+                                        <ArrowUpRight className="w-3.5 h-3.5" />
                                       ) : summary.totalDelta < -0.004 ? (
-                                        <ArrowDownRight className="w-3 h-3" />
+                                        <ArrowDownRight className="w-3.5 h-3.5" />
                                       ) : null}
                                       {formatMoney(summary.totalDelta, currency, { signed: true })} (
                                       {formatPercent(summary.totalDeltaPct, true)})
@@ -2294,20 +2300,20 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-end justify-between sm:justify-end gap-3 sm:gap-4 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-slate-100 shrink-0">
-                              <div className="grid grid-cols-2 gap-3 sm:gap-5">
+                            <div className="flex flex-wrap items-end justify-between sm:justify-end gap-4 sm:gap-6 pt-4 sm:pt-0 border-t sm:border-t-0 border-slate-100 shrink-0">
+                              <div className="grid grid-cols-2 gap-5 sm:gap-7">
                                 <div>
-                                  <p className="text-[11px] text-slate-500">Threshold used</p>
-                                  <p className="font-mono text-sm sm:text-base font-semibold text-slate-900 tabular-nums">
+                                  <p className="text-xs text-slate-500">Threshold used</p>
+                                  <p className="font-mono text-lg sm:text-2xl font-bold text-slate-900 tabular-nums mt-0.5">
                                     {summary.totalThresholdBudget > 0
                                       ? `${summary.totalThresholdPct.toFixed(1)}%`
                                       : '—'}
                                   </p>
                                 </div>
                                 <div>
-                                  <p className="text-[11px] text-slate-500">Safe buffer</p>
+                                  <p className="text-xs text-slate-500">Safe buffer</p>
                                   <p
-                                    className={`font-mono text-sm sm:text-base font-semibold tabular-nums ${
+                                    className={`font-mono text-lg sm:text-2xl font-bold tabular-nums mt-0.5 ${
                                       summary.totalThresholdBudget <= 0
                                         ? 'text-slate-900'
                                         : summary.totalSafeRemaining >= 0
@@ -2324,21 +2330,21 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="flex items-center gap-2 shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => openForecast()}
-                                  className="ll-press inline-flex items-center justify-center gap-1 px-2.5 h-9 text-xs font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-lg hover:bg-[#FFE6D8] whitespace-nowrap shrink-0 cursor-pointer"
+                                  className="ll-press inline-flex items-center justify-center gap-1.5 px-3.5 h-10 text-xs sm:text-sm font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-xl hover:bg-[#FFE6D8] whitespace-nowrap shrink-0 cursor-pointer"
                                 >
-                                  <Sparkles className="w-3.5 h-3.5" />
+                                  <Sparkles className="w-4 h-4" />
                                   Forecast
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => openLogPurchase()}
-                                  className="ll-press inline-flex items-center justify-center gap-1 px-3.5 h-9 text-xs font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] whitespace-nowrap shrink-0 cursor-pointer"
+                                  className="ll-press inline-flex items-center justify-center gap-1.5 px-4 h-10 text-xs sm:text-sm font-semibold text-white bg-[#FF5500] rounded-xl hover:bg-[#E64D00] whitespace-nowrap shrink-0 cursor-pointer"
                                 >
-                                  <Plus className="w-3.5 h-3.5" />
+                                  <Plus className="w-4 h-4" />
                                   Log
                                 </button>
                               </div>
@@ -2346,7 +2352,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                           </div>
 
                           {scopedAccounts.length === 0 && (
-                            <p className="mt-3 pt-3 border-t border-slate-100 text-xs text-amber-700 font-medium">
+                            <p className="mt-4 pt-4 border-t border-slate-100 text-xs text-amber-700 font-medium">
                               No accounts are included in your total yet. Toggle “In total” on an
                               account below to include it.
                             </p>
@@ -2594,6 +2600,14 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
                       {analyticsView === 'overview' ? (
                         <div key="analytics-overview" className="ll-view space-y-3">
+                          <Suspense fallback={<PanelSkeleton heightClass="h-64" />}>
+                            <AccountsDistributionCard
+                              accounts={accounts}
+                              currency={currency}
+                              selectedAccountId={selectedAccountId}
+                              onSelectAccount={setSelectedAccountId}
+                            />
+                          </Suspense>
                           <Suspense fallback={<PanelSkeleton heightClass="h-52" />}>
                             <WeeklyAnalyticsPanel
                               scopedAccounts={weeklyScopeAccounts}
@@ -2662,6 +2676,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                   currency={currency}
                                   selectedAccountId={selectedAccountId}
                                   onDeleteEntry={handleDeleteEntry}
+                                  onClearAccountFilter={() => setSelectedAccountId('all')}
                                 />
                               </Suspense>
                             ) : (
