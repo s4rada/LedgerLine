@@ -48,6 +48,10 @@ export const ChartsPanel = memo(function ChartsPanel({
   selectedAccountId,
   onSelectAccount,
 }: ChartsPanelProps) {
+  const [trajectoryCollapsed, setTrajectoryCollapsed] = useState(true);
+  const [accountTotalsCollapsed, setAccountTotalsCollapsed] = useState(true);
+  const [categoryCollapsed, setCategoryCollapsed] = useState(true);
+
   const includedAccounts = useMemo(() => {
     const inc = accounts.filter(isAccountIncluded);
     return inc.length > 0 ? inc : accounts;
@@ -55,12 +59,14 @@ export const ChartsPanel = memo(function ChartsPanel({
 
   const timeline = useMemo(
     () =>
-      buildBalanceTimeline(
-        selectedAccountId === 'all' ? includedAccounts : accounts,
-        entries,
-        selectedAccountId,
-      ),
-    [accounts, includedAccounts, entries, selectedAccountId],
+      trajectoryCollapsed
+        ? []
+        : buildBalanceTimeline(
+            selectedAccountId === 'all' ? includedAccounts : accounts,
+            entries,
+            selectedAccountId,
+          ),
+    [trajectoryCollapsed, accounts, includedAccounts, entries, selectedAccountId],
   );
 
   const selectedAccount = useMemo(
@@ -73,15 +79,23 @@ export const ChartsPanel = memo(function ChartsPanel({
 
   const yDomain = useMemo<[number, number]>(() => {
     if (timeline.length === 0) return [0, 100];
-    const values = timeline.flatMap((pt) => [pt.balance, pt.baseline, pt.floor]);
-    const min = Math.min(...values);
-    const max = Math.max(...values);
+    let min = Infinity;
+    let max = -Infinity;
+    for (const pt of timeline) {
+      if (pt.balance < min) min = pt.balance;
+      if (pt.baseline < min) min = pt.baseline;
+      if (pt.floor < min) min = pt.floor;
+      if (pt.balance > max) max = pt.balance;
+      if (pt.baseline > max) max = pt.baseline;
+      if (pt.floor > max) max = pt.floor;
+    }
     const span = max - min;
     const pad = span > 0 ? span * 0.14 : Math.max(Math.abs(max) * 0.1, 100);
     return [Math.floor(min - pad), Math.ceil(max + pad)];
   }, [timeline]);
 
   const accountBarData = useMemo(() => {
+    if (accountTotalsCollapsed) return [];
     const byAcc = new Map<string, LedgerEntry[]>();
     for (const e of entries) {
       const bucket = byAcc.get(e.accountId);
@@ -99,42 +113,47 @@ export const ChartsPanel = memo(function ChartsPanel({
         floor: roundMoney(metrics.floorBalance),
       };
     });
-  }, [accounts, entries]);
+  }, [accountTotalsCollapsed, accounts, entries]);
 
-  const categoryData = useMemo(() => {
+  const { categoryData, totalPurchasesInScope } = useMemo(() => {
     const scopedIds =
       selectedAccountId === 'all'
         ? new Set(includedAccounts.map((a) => a.id))
         : new Set([selectedAccountId]);
 
+    if (categoryCollapsed) {
+      let total = 0;
+      for (const e of entries) {
+        if (e.kind !== 'purchase' || !scopedIds.has(e.accountId)) continue;
+        total += Math.abs(e.amount);
+      }
+      return { categoryData: [], totalPurchasesInScope: roundMoney(total) };
+    }
+
     const map = new Map<string, number>();
     let total = 0;
     for (const e of entries) {
-      if (!scopedIds.has(e.accountId)) continue;
-      if (e.kind !== 'purchase') continue;
+      if (e.kind !== 'purchase' || !scopedIds.has(e.accountId)) continue;
       const amt = Math.abs(e.amount);
-      map.set(e.category, roundMoney((map.get(e.category) ?? 0) + amt));
-      total = roundMoney(total + amt);
+      map.set(e.category, (map.get(e.category) ?? 0) + amt);
+      total += amt;
     }
 
-    return Array.from(map.entries())
-      .map(([category, amount]) => ({
-        category,
-        amount,
-        share: total > 0 ? (amount / total) * 100 : 0,
-      }))
+    const roundedTotal = roundMoney(total);
+    const items = Array.from(map.entries())
+      .map(([category, amount]) => {
+        const rounded = roundMoney(amount);
+        return {
+          category,
+          amount: rounded,
+          share: roundedTotal > 0 ? (rounded / roundedTotal) * 100 : 0,
+        };
+      })
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 7);
-  }, [includedAccounts, entries, selectedAccountId]);
 
-  const totalPurchasesInScope = useMemo(
-    () => roundMoney(categoryData.reduce((sum, c) => sum + c.amount, 0)),
-    [categoryData],
-  );
-
-  const [trajectoryCollapsed, setTrajectoryCollapsed] = useState(true);
-  const [accountTotalsCollapsed, setAccountTotalsCollapsed] = useState(true);
-  const [categoryCollapsed, setCategoryCollapsed] = useState(true);
+    return { categoryData: items, totalPurchasesInScope: roundedTotal };
+  }, [categoryCollapsed, includedAccounts, entries, selectedAccountId]);
 
   const strokeColor = selectedAccount?.color ?? '#FF5500';
 

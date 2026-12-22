@@ -65,12 +65,20 @@ export function todayIsoDate(): string {
   return `${y}-${m}-${d}`;
 }
 
+const shortDateFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+const shortDateCache = new Map<string, string>();
+
 export function formatShortDate(isoDate: string): string {
+  const cached = shortDateCache.get(isoDate);
+  if (cached !== undefined) return cached;
   const parts = isoDate.split('-');
   if (parts.length !== 3) return isoDate;
   const date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
   if (Number.isNaN(date.getTime())) return isoDate;
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const formatted = shortDateFormatter.format(date);
+  if (shortDateCache.size > 1500) shortDateCache.clear();
+  shortDateCache.set(isoDate, formatted);
+  return formatted;
 }
 
 export function computeAccountMetrics(
@@ -255,7 +263,7 @@ export function buildBalanceTimeline(
   for (const e of scopedEntries) {
     const existing = byDate.get(e.entryDate);
     if (existing) {
-      existing.delta = roundMoney(existing.delta + e.amount);
+      existing.delta += e.amount;
       existing.lastNote = e.note || e.category;
       existing.count += 1;
     } else {
@@ -294,7 +302,11 @@ export interface WeeklyChangeBucket {
   entryCount: number;
 }
 
+const mondayIsoCache = new Map<string, string>();
+
 function getMondayIso(isoDate: string): string {
+  const cached = mondayIsoCache.get(isoDate);
+  if (cached !== undefined) return cached;
   const parts = isoDate.split('-');
   if (parts.length !== 3) return isoDate;
   const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
@@ -305,7 +317,10 @@ function getMondayIso(isoDate: string): string {
   const y = dt.getFullYear();
   const m = String(dt.getMonth() + 1).padStart(2, '0');
   const d = String(dt.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  const result = `${y}-${m}-${d}`;
+  if (mondayIsoCache.size > 1500) mondayIsoCache.clear();
+  mondayIsoCache.set(isoDate, result);
+  return result;
 }
 
 function addDaysIso(isoDate: string, days: number): string {
@@ -359,17 +374,24 @@ export function buildWeeklyAnalytics(
       continue;
     }
     if (e.amount > 0) {
-      bucket.gained = roundMoney(bucket.gained + e.amount);
+      bucket.gained += e.amount;
     } else if (e.amount < 0) {
-      bucket.dropped = roundMoney(bucket.dropped + Math.abs(e.amount));
+      bucket.dropped += Math.abs(e.amount);
     }
-    bucket.net = roundMoney(bucket.net + e.amount);
+    bucket.net += e.amount;
     bucket.entryCount += 1;
   }
 
-  // Trim leading empty weeks while always keeping at least the last 4 weeks
+  // Round accumulated bucket totals once after iteration
   const list = Array.from(buckets.values());
-  let firstActiveIdx = list.findIndex((b) => b.entryCount > 0);
+  for (const b of list) {
+    if (b.entryCount > 0) {
+      b.gained = roundMoney(b.gained);
+      b.dropped = roundMoney(b.dropped);
+      b.net = roundMoney(b.net);
+    }
+  }
+  const firstActiveIdx = list.findIndex((b) => b.entryCount > 0);
   if (firstActiveIdx === -1) {
     return list.slice(-4);
   }

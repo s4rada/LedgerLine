@@ -20,9 +20,9 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const minMs = reduced ? 160 : 980;
+    const minMs = reduced ? 120 : 680;
     const timer = window.setTimeout(() => setMinTimeElapsed(true), minMs);
-    const safetyTimer = window.setTimeout(() => setForceReady(true), 2500);
+    const safetyTimer = window.setTimeout(() => setForceReady(true), 2200);
     return () => {
       window.clearTimeout(timer);
       window.clearTimeout(safetyTimer);
@@ -35,7 +35,7 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const exitMs = reduced ? 120 : 380;
+    const exitMs = reduced ? 100 : 260;
     const timer = window.setTimeout(() => {
       onDone?.();
     }, exitMs);
@@ -55,10 +55,6 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
         className="absolute top-0 inset-x-0 h-[max(env(safe-area-inset-top),4px)] bg-[#FF5500]"
         aria-hidden="true"
       />
-
-      {/* Subtle kinetic ledger lines + radiant pulse behind the logo */}
-      <div className="ll-splash-grid pointer-events-none absolute inset-0" aria-hidden="true" />
-      <div className="ll-splash-glow pointer-events-none absolute inset-0" aria-hidden="true" />
 
       {/* Centered hero lockup matching the Cover LedgerlineLogo geometry */}
       <div className="relative z-10 w-full px-5 sm:px-10">

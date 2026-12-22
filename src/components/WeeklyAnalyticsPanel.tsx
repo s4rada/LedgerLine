@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { memo, useState, useMemo } from 'react';
 import {
   Bar,
   BarChart,
@@ -21,18 +21,18 @@ interface WeeklyAnalyticsPanelProps {
   scopeLabel: string;
 }
 
-export function WeeklyAnalyticsPanel({
+export const WeeklyAnalyticsPanel = memo(function WeeklyAnalyticsPanel({
   scopedAccounts,
   entries,
   currency,
   scopeLabel,
 }: WeeklyAnalyticsPanelProps) {
-  const weeks = useMemo(
-    () => buildWeeklyAnalytics(scopedAccounts, entries, 8),
-    [scopedAccounts, entries],
-  );
-
   const [collapsed, setCollapsed] = useState(true);
+
+  const weeks = useMemo(
+    () => (collapsed ? [] : buildWeeklyAnalytics(scopedAccounts, entries, 8)),
+    [collapsed, scopedAccounts, entries],
+  );
 
   const thisWeek = weeks[weeks.length - 1] ?? {
     weekStartIso: '',
@@ -69,7 +69,7 @@ export function WeeklyAnalyticsPanel({
           </div>
         </button>
         <span className="text-[11px] text-slate-500 whitespace-nowrap">
-          {thisWeek.rangeLabel}
+          {collapsed ? 'Tap to expand' : thisWeek.rangeLabel}
         </span>
       </div>
 
@@ -220,4 +220,4 @@ export function WeeklyAnalyticsPanel({
       )}
     </section>
   );
-}
+});

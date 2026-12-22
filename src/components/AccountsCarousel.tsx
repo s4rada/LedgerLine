@@ -45,24 +45,41 @@ export const AccountsCarousel = memo(function AccountsCarousel({
   const [activeIndex, setActiveIndex] = useState(0);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
+  const scrollRafRef = useRef<number | null>(null);
+
   const syncScrollState = () => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    setCanPrev(el.scrollLeft > 4);
-    setCanNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-    const firstCard = el.querySelector<HTMLElement>('[data-account-card="true"]');
-    if (firstCard && firstCard.offsetWidth > 0) {
-      const gap = 8;
-      const idx = Math.round(el.scrollLeft / (firstCard.offsetWidth + gap));
-      setActiveIndex(Math.max(0, Math.min(accounts.length - 1, idx)));
-    }
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const el = scrollerRef.current;
+      if (!el) return;
+      const nextPrev = el.scrollLeft > 4;
+      const nextNext = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+      setCanPrev((prev) => (prev === nextPrev ? prev : nextPrev));
+      setCanNext((prev) => (prev === nextNext ? prev : nextNext));
+      const firstCard = el.querySelector<HTMLElement>('[data-account-card="true"]');
+      if (firstCard && firstCard.offsetWidth > 0) {
+        const gap = 8;
+        const idx = Math.max(
+          0,
+          Math.min(accounts.length - 1, Math.round(el.scrollLeft / (firstCard.offsetWidth + gap))),
+        );
+        setActiveIndex((prev) => (prev === idx ? prev : idx));
+      }
+    });
   };
 
   useEffect(() => {
     syncScrollState();
     const onResize = () => syncScrollState();
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      window.removeEventListener('resize', onResize);
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+    };
   }, [accounts.length]);
 
   const scrollByCard = (dir: -1 | 1) => {

@@ -31,11 +31,22 @@ export const AccountsDistributionCard = memo(function AccountsDistributionCard({
 }: AccountsDistributionCardProps) {
   const [collapsed, setCollapsed] = useState(false);
 
-  const { slices, totalPositiveBalance, excludedNonPositiveCount } = useMemo(() => {
+  const totalPositiveBalance = useMemo(() => {
+    let sum = 0;
+    for (const a of accounts) {
+      if (a.currentBalance > 0.004) sum += a.currentBalance;
+    }
+    return roundMoney(sum);
+  }, [accounts]);
+
+  const { slices, excludedNonPositiveCount } = useMemo(() => {
+    if (collapsed) {
+      return { slices: [], excludedNonPositiveCount: 0 };
+    }
     const positive = accounts
       .filter((a) => a.currentBalance > 0.004)
       .sort((a, b) => b.currentBalance - a.currentBalance);
-    const total = roundMoney(positive.reduce((sum, a) => sum + a.currentBalance, 0));
+    const total = totalPositiveBalance;
 
     const items = positive.map((acc, index) => ({
       id: acc.id,
@@ -49,10 +60,9 @@ export const AccountsDistributionCard = memo(function AccountsDistributionCard({
 
     return {
       slices: items,
-      totalPositiveBalance: total,
       excludedNonPositiveCount: accounts.length - positive.length,
     };
-  }, [accounts]);
+  }, [accounts, collapsed, totalPositiveBalance]);
 
   return (
     <section className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4">

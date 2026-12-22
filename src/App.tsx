@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   linkWithPopup,
   onAuthStateChanged,
@@ -189,23 +189,24 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const [selectedAccountId, setSelectedAccountId] = useState<string | 'all'>('all');
   const [seeding, setSeeding] = useState(false);
 
-  // Quietly prefetch lazy tab chunks during browser idle time so Nova circle reveals
-  // always unveil the real rendered destination with zero skeleton flash.
+  // Gently preload lightweight tabs on idle (skipping heavy Recharts chunk until Analytics intent).
   useEffect(() => {
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
     const warm = () => {
-      preloadNavTab('analytics');
-      preloadNavTab('accounts');
-      preloadNavTab('settings');
+      void loadLedgerTable();
+      void loadThresholdOverview();
+      void loadSettingsPanel();
     };
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
     if (typeof w.requestIdleCallback === 'function') {
-      const id = w.requestIdleCallback(warm, { timeout: 2000 });
+      const id = w.requestIdleCallback(warm, { timeout: 2500 });
       return () => w.cancelIdleCallback?.(id);
     }
-    const timer = window.setTimeout(warm, 900);
+    const timer = window.setTimeout(warm, 1400);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -897,8 +898,8 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const syncHomePager = () => {
     const el = homePagerRef.current;
     if (!el || el.clientWidth === 0) return;
-    const isCal = el.scrollLeft > el.clientWidth * 0.45;
-    setHomePage(isCal ? 'calendar' : 'main');
+    const next: 'main' | 'calendar' = el.scrollLeft > el.clientWidth * 0.45 ? 'calendar' : 'main';
+    setHomePage((prev) => (prev === next ? prev : next));
   };
 
   const goToBottomCard = (page: 'budget' | 'total') => {
@@ -1101,7 +1102,15 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     }
   }, [accounts, selectedAccountId]);
 
+  const clearAccountFilter = useCallback(() => setSelectedAccountId('all'), []);
+
   const includedAccounts = useMemo(() => accounts.filter(isAccountIncluded), [accounts]);
+
+  const includedTotalBalance = useMemo(() => {
+    let sum = 0;
+    for (const a of includedAccounts) sum += a.currentBalance;
+    return sum;
+  }, [includedAccounts]);
 
   const scopedAccounts = useMemo(() => {
     if (selectedAccountId !== 'all') {
@@ -1679,11 +1688,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                 <span className="font-mono tabular-nums text-slate-500">
                   {hideTotal
                     ? '••••'
-                    : formatMoney(
-                        includedAccounts.reduce((s, a) => s + a.currentBalance, 0),
-                        currency,
-                        { compact: true },
-                      )}
+                    : formatMoney(includedTotalBalance, currency, { compact: true })}
                 </span>
               </button>
               <div className="mt-0.5 space-y-0.5 max-h-56 overflow-y-auto">
@@ -2406,7 +2411,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                             currency={currency}
                             selectedAccountId={selectedAccountId}
                             onDeleteEntry={handleDeleteEntry}
-                            onClearAccountFilter={() => setSelectedAccountId('all')}
+                            onClearAccountFilter={clearAccountFilter}
                           />
                         </Suspense>
                       </>
@@ -2698,7 +2703,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                   currency={currency}
                                   selectedAccountId={selectedAccountId}
                                   onDeleteEntry={handleDeleteEntry}
-                                  onClearAccountFilter={() => setSelectedAccountId('all')}
+                                  onClearAccountFilter={clearAccountFilter}
                                 />
                               </Suspense>
                             ) : (

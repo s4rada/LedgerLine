@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Search, Trash2 } from 'lucide-react';
 import {
   ENTRY_KIND_LABELS,
@@ -18,7 +18,9 @@ interface LedgerTableProps {
   onClearAccountFilter?: () => void;
 }
 
-export function LedgerTable({
+const PAGE_SIZE = 60;
+
+export const LedgerTable = memo(function LedgerTable({
   accounts,
   entries,
   currency,
@@ -28,8 +30,14 @@ export function LedgerTable({
 }: LedgerTableProps) {
   const [kindFilter, setKindFilter] = useState<'all' | EntryKind>('all');
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [selectedAccountId, kindFilter, deferredSearch]);
 
   const accountMap = useMemo(() => {
     const map = new Map<string, Account>();
@@ -38,18 +46,26 @@ export function LedgerTable({
   }, [accounts]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return entries.filter((e) => {
       if (selectedAccountId !== 'all' && e.accountId !== selectedAccountId) return false;
       if (kindFilter !== 'all' && e.kind !== kindFilter) return false;
       if (q) {
-        const accName = accountMap.get(e.accountId)?.name.toLowerCase() ?? '';
-        const haystack = `${e.note} ${e.category} ${accName} ${ENTRY_KIND_LABELS[e.kind]}`.toLowerCase();
-        if (!haystack.includes(q)) return false;
+        if (e.note.toLowerCase().includes(q)) return true;
+        if (e.category.toLowerCase().includes(q)) return true;
+        const accName = accountMap.get(e.accountId)?.name;
+        if (accName && accName.toLowerCase().includes(q)) return true;
+        return ENTRY_KIND_LABELS[e.kind].toLowerCase().includes(q);
       }
       return true;
     });
-  }, [entries, selectedAccountId, kindFilter, search, accountMap]);
+  }, [entries, selectedAccountId, kindFilter, deferredSearch, accountMap]);
+
+  const visibleEntries = useMemo(
+    () => (filtered.length > visibleCount ? filtered.slice(0, visibleCount) : filtered),
+    [filtered, visibleCount],
+  );
+  const remainingCount = filtered.length - visibleEntries.length;
 
   const handleConfirmDelete = async (entry: LedgerEntry) => {
     setDeletingId(entry.id);
@@ -155,13 +171,13 @@ export function LedgerTable({
         </div>
       ) : (
         <div className="divide-y divide-slate-100">
-          {filtered.map((entry) => {
+          {visibleEntries.map((entry) => {
             const acc = accountMap.get(entry.accountId);
             const positive = entry.amount > 0;
             return (
               <div
                 key={entry.id}
-                className="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50/70 transition-colors"
+                className="ll-row-cv px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50/70 transition-colors"
               >
                 <div className="flex items-start gap-2 min-w-0 flex-1">
                   <span
@@ -230,8 +246,19 @@ export function LedgerTable({
               </div>
             );
           })}
+          {remainingCount > 0 && (
+            <div className="px-3.5 py-2.5 text-center bg-slate-50/60">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                className="inline-flex items-center justify-center px-3 h-7.5 text-[11px] font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-lg hover:bg-[#FFE6D8] transition-colors cursor-pointer"
+              >
+                Show more ({remainingCount} remaining)
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>
   );
-}
+});

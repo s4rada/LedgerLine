@@ -268,8 +268,8 @@ html.dark .calendar-glass-bg {
     rgba(255, 85, 0, 0.86) 55%,
     rgba(232, 68, 0, 0.9) 100%
   );
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(14px) saturate(155%);
+  -webkit-backdrop-filter: blur(14px) saturate(155%);
   border: 1px solid rgba(255, 255, 255, 0.34);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.42),
@@ -280,11 +280,11 @@ html.dark .calendar-glass-bg {
 .ll-glass-nav {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.68) 0%,
-    rgba(255, 255, 255, 0.5) 100%
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.54) 100%
   );
-  backdrop-filter: blur(26px) saturate(190%);
-  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  backdrop-filter: blur(18px) saturate(175%);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
   border: 1px solid rgba(255, 255, 255, 0.72);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.9),
@@ -349,6 +349,12 @@ input {
 .snap-x {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
+}
+
+/* Skip layout & paint for off-screen ledger rows */
+.ll-row-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 50px;
 }
 
 /* ==========================================================================
@@ -604,27 +610,6 @@ html.ll-theme-switching article {
   }
 }
 
-@keyframes ll-splash-grid-drift {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(48px, 48px, 0);
-  }
-}
-
-@keyframes ll-splash-glow-pulse {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.75;
-    transform: scale(1.08);
-  }
-}
-
 @keyframes ll-splash-fade-out {
   0% {
     opacity: 1;
@@ -634,58 +619,31 @@ html.ll-theme-switching article {
   }
 }
 
-.ll-splash-grid {
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(circle at 38% 50%, black 12%, transparent 72%);
-  -webkit-mask-image: radial-gradient(circle at 38% 50%, black 12%, transparent 72%);
-  animation: ll-splash-grid-drift 10s linear infinite;
-  will-change: transform;
-}
-
-.ll-splash-glow {
-  background: radial-gradient(
-    circle at 32% 52%,
-    rgba(255, 196, 148, 0.36) 0%,
-    rgba(255, 120, 48, 0.14) 36%,
-    transparent 68%
-  );
-  animation: ll-splash-glow-pulse 2.4s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
 .ll-splash-letter {
   opacity: 1;
   animation: ll-splash-letter-pop 380ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
-  will-change: transform, opacity;
 }
 
 .ll-splash-line-letter {
   opacity: 1;
   animation: ll-splash-line-pop 360ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
-  will-change: transform, opacity;
 }
 
 .ll-splash-arrow-track {
   opacity: 1;
   animation: ll-splash-arrow-shoot 380ms cubic-bezier(0.22, 1.25, 0.36, 1) 180ms both;
-  will-change: transform, opacity;
 }
 
 .ll-splash-arrowhead {
   opacity: 1;
   transform-origin: center left;
   animation: ll-splash-head-snap 260ms cubic-bezier(0.34, 1.5, 0.64, 1) 360ms both;
-  will-change: transform, opacity;
 }
 
 .ll-splash-spark {
   background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 70%);
   opacity: 0;
   animation: ll-splash-spark-burst 480ms ease-out 420ms forwards;
-  will-change: transform, opacity;
 }
 
 .ll-splash-shimmer {
@@ -696,22 +654,19 @@ html.ll-theme-switching article {
     transparent 100%
   );
   animation: ll-splash-shimmer-sweep 1.4s cubic-bezier(0.4, 0, 0.2, 1) 520ms infinite;
-  will-change: transform;
 }
 
 .ll-splash-tagline {
   opacity: 0;
   animation: ll-splash-tagline-up 380ms cubic-bezier(0.22, 1, 0.36, 1) 220ms forwards;
-  will-change: transform, opacity;
 }
 
 .ll-splash-dot {
   animation: ll-splash-dot-bounce 1.2s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .ll-splash-exit {
-  animation: ll-splash-fade-out 400ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: ll-splash-fade-out 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: opacity;
 }
 
