@@ -38,7 +38,7 @@ import {
   shiftIsoDate,
   type RecentPreset,
 } from '../lib/quickLog';
-import type { LogEntryInput, SetBalanceDirectInput } from '../lib/budgetService';
+import type { EditEntryInput, LogEntryInput, SetBalanceDirectInput } from '../lib/budgetService';
 
 export type LogModalMode = 'purchase' | 'income' | 'balance';
 type OptionPanel = 'account' | 'category' | 'note' | 'date' | 'quick' | null;
@@ -51,10 +51,12 @@ interface LogEntryModalProps {
   defaultAccountId: string | null;
   defaultKind?: LogModalMode;
   defaultDate?: string | null;
+  editingEntry?: LedgerEntry | null;
   activeBudget?: TimeBudget | null;
   activeBudgetProgress?: BudgetProgress | null;
   onClose: () => void;
   onSubmit: (input: LogEntryInput) => Promise<void>;
+  onUpdateEntry?: (entry: LedgerEntry, input: EditEntryInput) => Promise<void>;
   onSetBalance: (input: SetBalanceDirectInput) => Promise<void>;
 }
 
@@ -66,13 +68,16 @@ export function LogEntryModal({
   defaultAccountId,
   defaultKind = 'purchase',
   defaultDate = null,
+  editingEntry = null,
   activeBudget = null,
   activeBudgetProgress = null,
   onClose,
   onSubmit,
+  onUpdateEntry,
   onSetBalance,
 }: LogEntryModalProps) {
   const [mode, setMode] = useState<LogModalMode>(defaultKind);
+  const [adjustmentSign, setAdjustmentSign] = useState<'decrease' | 'increase'>('decrease');
   const [accountId, setAccountId] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<string>('Groceries');
@@ -86,6 +91,9 @@ export function LogEntryModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const amountInputRef = useRef<HTMLInputElement | null>(null);
+
+  const isEditing = Boolean(editingEntry);
+  const isEditingAdjustment = editingEntry?.kind === 'adjustment';
 
   const todayIso = todayIsoDate();
   const yesterdayIso = useMemo(() => shiftIsoDate(todayIso, -1), [todayIso]);
@@ -121,9 +129,33 @@ export function LogEntryModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
-    setMode(defaultKind);
     setOpenPanel(null);
     setAccountQuery('');
+
+    if (editingEntry) {
+      setMode(editingEntry.kind === 'income' ? 'income' : 'purchase');
+      setAdjustmentSign(editingEntry.amount >= 0 ? 'increase' : 'decrease');
+      const chosenId = accounts.some((a) => a.id === editingEntry.accountId)
+        ? editingEntry.accountId
+        : accounts[0]?.id ?? '';
+      setAccountId(chosenId);
+      setAmount(String(Math.abs(editingEntry.amount)));
+      setCategory(editingEntry.category || 'Other');
+      setCategoryManuallyPicked(true);
+      setAutoMatchedCat(null);
+      setNote(editingEntry.note || '');
+      const targetDate = editingEntry.entryDate || todayIso;
+      setEntryDate(targetDate);
+      setShowCustomDate(targetDate !== todayIso && targetDate !== yesterdayIso);
+
+      const timer = window.setTimeout(() => {
+        amountInputRef.current?.focus();
+      }, 50);
+      return () => window.clearTimeout(timer);
+    }
+
+    setMode(defaultKind);
+    setAdjustmentSign('decrease');
 
     const remembered = getLastUsedAccountId();
     const scopedBudgetAccId =
@@ -164,7 +196,7 @@ export function LogEntryModal({
     }, 50);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, defaultAccountId, defaultKind, defaultDate]);
+  }, [open, editingEntry, defaultAccountId, defaultKind, defaultDate]);
 
   useEffect(() => {
     if (!open) return;
@@ -180,6 +212,8 @@ export function LogEntryModal({
   const selectedAccount = accounts.find((a) => a.id === accountId) ?? null;
   const parsedAmount = Number(amount);
   const hasValidTxAmount = Number.isFinite(parsedAmount) && parsedAmount > 0;
+  const hasValidAdjustmentAmount =
+    amount.trim() !== '' && Number.isFinite(parsedAmount) && parsedAmount >= 0;
   const hasValidBalance = amount.trim() !== '' && Number.isFinite(parsedAmount);
 
   const balanceDiff =
@@ -187,14 +221,30 @@ export function LogEntryModal({
       ? roundMoney(parsedAmount - selectedAccount.currentBalance)
       : 0;
 
+  const editedSignedDelta = isEditingAdjustment
+    ? hasValidAdjustmentAmount
+      ? adjustmentSign === 'decrease'
+        ? -parsedAmount
+        : parsedAmount
+      : editingEntry?.amount ?? 0
+    : hasValidTxAmount
+      ? mode === 'purchase'
+        ? -parsedAmount
+        : parsedAmount
+      : editingEntry?.amount ?? 0;
+
   const projectedBalance =
-    mode === 'balance'
-      ? hasValidBalance
-        ? parsedAmount
-        : selectedAccount?.currentBalance ?? 0
-      : selectedAccount && hasValidTxAmount
-        ? selectedAccount.currentBalance + (mode === 'purchase' ? -parsedAmount : parsedAmount)
-        : selectedAccount?.currentBalance ?? 0;
+    editingEntry && selectedAccount
+      ? selectedAccount.id === editingEntry.accountId
+        ? roundMoney(selectedAccount.currentBalance - editingEntry.amount + editedSignedDelta)
+        : roundMoney(selectedAccount.currentBalance + editedSignedDelta)
+      : mode === 'balance'
+        ? hasValidBalance
+          ? parsedAmount
+          : selectedAccount?.currentBalance ?? 0
+        : selectedAccount && hasValidTxAmount
+          ? selectedAccount.currentBalance + (mode === 'purchase' ? -parsedAmount : parsedAmount)
+          : selectedAccount?.currentBalance ?? 0;
 
   const entryInBudgetWindow =
     Boolean(activeBudget) &&
@@ -298,6 +348,43 @@ export function LogEntryModal({
       return;
     }
 
+    if (editingEntry && onUpdateEntry) {
+      if (isEditingAdjustment) {
+        if (!hasValidAdjustmentAmount) {
+          setError('Enter an amount.');
+          amountInputRef.current?.focus();
+          return;
+        }
+      } else if (!hasValidTxAmount) {
+        setError('Enter an amount.');
+        amountInputRef.current?.focus();
+        return;
+      }
+
+      setSaving(true);
+      try {
+        setLastUsedAccountId(accountId);
+        await onUpdateEntry(editingEntry, {
+          accountId,
+          kind: isEditingAdjustment ? 'adjustment' : mode === 'income' ? 'income' : 'purchase',
+          amount: isEditingAdjustment
+            ? adjustmentSign === 'decrease'
+              ? -parsedAmount
+              : parsedAmount
+            : parsedAmount,
+          category: isEditingAdjustment ? editingEntry.category || 'Balance Update' : category,
+          note: note.trim(),
+          entryDate,
+        });
+        onClose();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not update entry.');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     if (mode === 'balance') {
       if (!hasValidBalance) {
         setError('Enter the new balance.');
@@ -371,40 +458,79 @@ export function LogEntryModal({
           aria-hidden="true"
         />
 
-        {/* 1. Core Top Bar: Spent | Received | New balance */}
+        {/* 1. Core Top Bar */}
         <div className="px-3 py-2 border-b border-slate-100 shrink-0">
-          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg">
-            {(
-              [
-                { id: 'purchase', label: 'Spent' },
-                { id: 'income', label: 'Received' },
-                { id: 'balance', label: 'New balance' },
-              ] as const
-            ).map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => handleModeSwitch(id)}
-                className={`flex-1 h-7 px-1.5 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                  mode === id
-                    ? id === 'purchase'
-                      ? 'bg-[#FF5500] text-white shadow-xs'
-                      : id === 'income'
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'bg-slate-900 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {isEditingAdjustment ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-[11px] font-semibold text-slate-500">
+                  Edit balance adjustment
+                </span>
+              </div>
+              <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg">
+                {(
+                  [
+                    { id: 'decrease', label: 'Decrease (-)' },
+                    { id: 'increase', label: 'Increase (+)' },
+                  ] as const
+                ).map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setAdjustmentSign(id)}
+                    className={`flex-1 h-7 px-1.5 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      adjustmentSign === id
+                        ? id === 'decrease'
+                          ? 'bg-[#FF5500] text-white shadow-xs'
+                          : 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg">
+              {(isEditing
+                ? ([
+                    { id: 'purchase', label: 'Spent' },
+                    { id: 'income', label: 'Received' },
+                  ] as const)
+                : ([
+                    { id: 'purchase', label: 'Spent' },
+                    { id: 'income', label: 'Received' },
+                    { id: 'balance', label: 'New balance' },
+                  ] as const)
+              ).map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleModeSwitch(id)}
+                  className={`flex-1 h-7 px-1.5 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    mode === id
+                      ? id === 'purchase'
+                        ? 'bg-[#FF5500] text-white shadow-xs'
+                        : id === 'income'
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           <h2 id="log-entry-title" className="sr-only">
-            {mode === 'purchase'
-              ? 'Log Purchase'
-              : mode === 'income'
-                ? 'Log Income'
-                : 'Set New Account Balance'}
+            {isEditing
+              ? 'Edit Entry'
+              : mode === 'purchase'
+                ? 'Log Purchase'
+                : mode === 'income'
+                  ? 'Log Income'
+                  : 'Set New Account Balance'}
           </h2>
         </div>
 
@@ -415,14 +541,26 @@ export function LogEntryModal({
               <div className="flex-1 min-w-0 flex items-center bg-slate-50 border border-slate-200 focus-within:border-[#FF5500] focus-within:ring-2 focus-within:ring-[#FF5500]/20 rounded-xl px-2.5 h-11 transition-[border-color,box-shadow] duration-150">
                 <span
                   className={`font-mono text-lg font-semibold mr-1.5 select-none ${
-                    mode === 'purchase'
-                      ? 'text-[#FF5500]'
-                      : mode === 'income'
-                        ? 'text-emerald-600'
-                        : 'text-slate-900'
+                    isEditingAdjustment
+                      ? adjustmentSign === 'decrease'
+                        ? 'text-[#FF5500]'
+                        : 'text-emerald-600'
+                      : mode === 'purchase'
+                        ? 'text-[#FF5500]'
+                        : mode === 'income'
+                          ? 'text-emerald-600'
+                          : 'text-slate-900'
                   }`}
                 >
-                  {mode === 'purchase' ? '-' : mode === 'income' ? '+' : ''}
+                  {isEditingAdjustment
+                    ? adjustmentSign === 'decrease'
+                      ? '-'
+                      : '+'
+                    : mode === 'purchase'
+                      ? '-'
+                      : mode === 'income'
+                        ? '+'
+                        : ''}
                   {currencySymbol}
                 </span>
                 <input
@@ -430,7 +568,7 @@ export function LogEntryModal({
                   type="number"
                   inputMode="decimal"
                   step="0.01"
-                  min={mode === 'balance' ? undefined : '0.01'}
+                  min={mode === 'balance' ? undefined : isEditingAdjustment ? '0' : '0.01'}
                   required
                   placeholder="0.00"
                   value={amount}
@@ -460,14 +598,18 @@ export function LogEntryModal({
                 type="submit"
                 disabled={saving}
                 className={`px-4 h-11 rounded-xl text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
-                  mode === 'purchase'
-                    ? 'bg-[#FF5500] hover:bg-[#E64D00]'
-                    : mode === 'income'
-                      ? 'bg-emerald-600 hover:bg-emerald-700'
-                      : 'bg-slate-900 hover:bg-slate-800'
+                  isEditingAdjustment
+                    ? adjustmentSign === 'decrease'
+                      ? 'bg-[#FF5500] hover:bg-[#E64D00]'
+                      : 'bg-emerald-600 hover:bg-emerald-700'
+                    : mode === 'purchase'
+                      ? 'bg-[#FF5500] hover:bg-[#E64D00]'
+                      : mode === 'income'
+                        ? 'bg-emerald-600 hover:bg-emerald-700'
+                        : 'bg-slate-900 hover:bg-slate-800'
                 }`}
               >
-                {saving ? '...' : mode === 'balance' ? 'Set' : 'Save'}
+                {saving ? '...' : isEditing ? 'Update' : mode === 'balance' ? 'Set' : 'Save'}
               </button>
             </div>
 
@@ -522,7 +664,7 @@ export function LogEntryModal({
                 <ChevronDown className="w-3 h-3 shrink-0 opacity-75" />
               </button>
 
-              {mode !== 'balance' && (
+              {mode !== 'balance' && !isEditingAdjustment && (
                 <button
                   type="button"
                   onClick={() => togglePanel('category')}
@@ -570,7 +712,7 @@ export function LogEntryModal({
                 <span>{dateLabel}</span>
               </button>
 
-              {mode !== 'balance' && (
+              {mode !== 'balance' && !isEditing && (
                 <button
                   type="button"
                   onClick={() => togglePanel('quick')}

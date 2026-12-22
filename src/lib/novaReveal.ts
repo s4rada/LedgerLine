@@ -124,13 +124,20 @@ export function runNovaCircleReveal(
 
     activeTransition = transition;
 
+    const cleanupReveal = () => {
+      if (activeTransition === transition) {
+        activeTransition = null;
+        root.classList.remove('ll-nova-reveal');
+      }
+    };
+
+    const safetyTimer = window.setTimeout(cleanupReveal, duration + 220);
+
     transition.finished
       .catch(() => {})
       .finally(() => {
-        if (activeTransition === transition) {
-          activeTransition = null;
-          root.classList.remove('ll-nova-reveal');
-        }
+        window.clearTimeout(safetyTimer);
+        cleanupReveal();
       });
     return;
   }
@@ -159,7 +166,7 @@ export function runNovaCircleReveal(
 
   fallbackCleanupTimer = window.setTimeout(() => {
     commitUpdate();
-  }, Math.round(duration * 0.42));
+  }, Math.round(duration * 0.15));
 
   anim.onfinish = cleanupFallbackOverlay;
   anim.oncancel = cleanupFallbackOverlay;

@@ -599,6 +599,157 @@ export async function deleteEntryAndRevertBalance(
   await queueDeleteEntryAndRevertBalance(uid, entry, existsFlag);
 }
 
+export interface EditEntryInput {
+  accountId: string;
+  kind: EntryKind;
+  amount: number; // positive magnitude for purchase/income, signed or magnitude for adjustment
+  category: string;
+  note: string;
+  entryDate: string;
+}
+
+export interface EditedEntryResult {
+  updatedFields: {
+    accountId: string;
+    kind: EntryKind;
+    amount: number;
+    previousBalance: number;
+    resultingBalance: number;
+    category: string;
+    note: string;
+    entryDate: string;
+  };
+  oldAccountDelta: number;
+  newAccountDelta: number;
+}
+
+export interface QueuedEditEntry {
+  result: EditedEntryResult;
+  commit: Promise<void>;
+}
+
+export function queueEditEntry(
+  uid: string,
+  oldEntry: LedgerEntry,
+  input: EditEntryInput,
+  accountLookup: {
+    oldAccountExists: boolean;
+    targetAccountCurrentBalance: number;
+    targetAccountIncludeInTotal?: boolean;
+  },
+): QueuedEditEntry {
+  const signedDelta =
+    input.kind === 'purchase'
+      ? -sanitizeNumber(input.amount, 0.01, VALIDATION_LIMITS.MAX_AMOUNT, 'Amount')
+      : input.kind === 'income'
+        ? sanitizeNumber(input.amount, 0.01, VALIDATION_LIMITS.MAX_AMOUNT, 'Amount')
+        : sanitizeNumber(
+            input.amount,
+            VALIDATION_LIMITS.MIN_AMOUNT,
+            VALIDATION_LIMITS.MAX_AMOUNT,
+            'Adjustment amount',
+          );
+
+  const category =
+    input.kind === 'adjustment'
+      ? input.category.trim().slice(0, VALIDATION_LIMITS.CATEGORY_MAX) || 'Balance Update'
+      : input.category.trim().slice(0, VALIDATION_LIMITS.CATEGORY_MAX) || 'Other';
+  const note = input.note.trim().slice(0, VALIDATION_LIMITS.NOTE_MAX);
+  const entryDate = VALIDATION_LIMITS.ISO_DATE_PATTERN.test(input.entryDate)
+    ? input.entryDate
+    : oldEntry.entryDate || todayIsoDate();
+
+  const sameAccount = input.accountId === oldEntry.accountId;
+  const previousBalance = sameAccount
+    ? roundMoney(oldEntry.previousBalance)
+    : roundMoney(accountLookup.targetAccountCurrentBalance);
+  const resultingBalance = sanitizeNumber(
+    previousBalance + signedDelta,
+    VALIDATION_LIMITS.MIN_AMOUNT,
+    VALIDATION_LIMITS.MAX_AMOUNT,
+    'Resulting balance',
+  );
+
+  const oldAccountDelta = sameAccount
+    ? roundMoney(signedDelta - oldEntry.amount)
+    : roundMoney(-oldEntry.amount);
+  const newAccountDelta = sameAccount ? oldAccountDelta : roundMoney(signedDelta);
+
+  const batch = writeBatch(db);
+  const entryRef = doc(db, 'users', uid, 'entries', oldEntry.id);
+
+  const updatedFields = {
+    accountId: input.accountId,
+    kind: input.kind,
+    amount: signedDelta,
+    previousBalance,
+    resultingBalance,
+    category,
+    note,
+    entryDate,
+  };
+
+  batch.update(entryRef, updatedFields);
+
+  if (sameAccount) {
+    if (accountLookup.oldAccountExists && Math.abs(oldAccountDelta) >= 0.005) {
+      batch.update(doc(db, 'users', uid, 'accounts', oldEntry.accountId), {
+        currentBalance: increment(oldAccountDelta),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } else {
+    if (accountLookup.oldAccountExists && Math.abs(oldAccountDelta) >= 0.005) {
+      batch.update(doc(db, 'users', uid, 'accounts', oldEntry.accountId), {
+        currentBalance: increment(oldAccountDelta),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    const targetAccountUpdate: Record<string, unknown> = {
+      currentBalance: increment(newAccountDelta),
+      updatedAt: serverTimestamp(),
+    };
+    if (accountLookup.targetAccountIncludeInTotal === undefined) {
+      targetAccountUpdate.includeInTotal = true;
+    }
+    batch.update(doc(db, 'users', uid, 'accounts', input.accountId), targetAccountUpdate);
+  }
+
+  const commit = batch.commit().catch((error) => {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/entries/${oldEntry.id}`);
+  });
+
+  return {
+    result: {
+      updatedFields,
+      oldAccountDelta,
+      newAccountDelta,
+    },
+    commit,
+  };
+}
+
+export async function editEntry(
+  uid: string,
+  oldEntry: LedgerEntry,
+  input: EditEntryInput,
+): Promise<EditedEntryResult> {
+  const sameAccount = input.accountId === oldEntry.accountId;
+  const oldSnap = await getDoc(doc(db, 'users', uid, 'accounts', oldEntry.accountId));
+  const targetSnap = sameAccount
+    ? oldSnap
+    : await getDoc(doc(db, 'users', uid, 'accounts', input.accountId));
+  if (!targetSnap.exists()) throw new Error('Selected account no longer exists.');
+  const targetRaw = targetSnap.data() as Omit<Account, 'id'>;
+  const queued = queueEditEntry(uid, oldEntry, input, {
+    oldAccountExists: oldSnap.exists(),
+    targetAccountCurrentBalance: targetRaw.currentBalance,
+    targetAccountIncludeInTotal: targetRaw.includeInTotal,
+  });
+  await queued.commit;
+  return queued.result;
+}
+
 function isoDaysAgo(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() - days);

@@ -45,6 +45,7 @@ import {
   ensureUserPreferences,
   queueAccountBalanceDirect,
   queueDeleteEntryAndRevertBalance,
+  queueEditEntry,
   queueLogEntry,
   resetAllUserData,
   seedSampleBudgetData,
@@ -57,6 +58,7 @@ import {
   updateBudget,
   updateUserCurrency,
   type CreateAccountInput,
+  type EditEntryInput,
   type LogEntryInput,
   type LoggedEntryResult,
   type SaveBudgetInput,
@@ -232,6 +234,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [logDefaultAccountId, setLogDefaultAccountId] = useState<string | null>(null);
   const [logDefaultDate, setLogDefaultDate] = useState<string | null>(null);
+  const [editingEntry, setEditingEntry] = useState<LedgerEntry | null>(null);
 
   const [adjustAccount, setAdjustAccount] = useState<Account | null>(null);
 
@@ -713,7 +716,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[role="dialog"]')) return;
+      if (target?.closest('[role="dialog"], nav')) return;
 
       if (wheelIdleTimer !== null) {
         window.clearTimeout(wheelIdleTimer);
@@ -807,7 +810,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       if (e.ctrlKey) return;
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[role="dialog"]')) return;
+      if (target?.closest('[role="dialog"], nav')) return;
 
       const now = Date.now();
       if (now < transitionLockUntilRef.current && !wheelGestureActive) {
@@ -1465,6 +1468,63 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     });
   };
 
+  const handleEditEntry = async (oldEntry: LedgerEntry, input: EditEntryInput) => {
+    if (!uid) return;
+    const targetAccount = accounts.find((a) => a.id === input.accountId);
+    if (!targetAccount) {
+      throw new Error('Selected account no longer exists.');
+    }
+    const oldAccountExists = accounts.some((a) => a.id === oldEntry.accountId);
+    const sameAccount = input.accountId === oldEntry.accountId;
+
+    const { result, commit } = queueEditEntry(uid, oldEntry, input, {
+      oldAccountExists,
+      targetAccountCurrentBalance: targetAccount.currentBalance,
+      targetAccountIncludeInTotal: targetAccount.includeInTotal,
+    });
+
+    setAccounts((prev) =>
+      prev.map((a) => {
+        if (sameAccount && a.id === input.accountId) {
+          return {
+            ...a,
+            currentBalance: roundMoney(a.currentBalance + result.oldAccountDelta),
+          };
+        }
+        if (!sameAccount && a.id === oldEntry.accountId) {
+          return {
+            ...a,
+            currentBalance: roundMoney(a.currentBalance + result.oldAccountDelta),
+          };
+        }
+        if (!sameAccount && a.id === input.accountId) {
+          return {
+            ...a,
+            currentBalance: roundMoney(a.currentBalance + result.newAccountDelta),
+          };
+        }
+        return a;
+      }),
+    );
+
+    setEntries((prev) => {
+      const next = prev.map((e) =>
+        e.id === oldEntry.id ? { ...e, ...result.updatedFields } : e,
+      );
+      next.sort((a, b) => {
+        const cmp = b.entryDate.localeCompare(a.entryDate);
+        if (cmp !== 0) return cmp;
+        return (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
+      });
+      return next;
+    });
+
+    void commit.catch((err) => {
+      setDataError(err instanceof Error ? err.message : 'Could not update entry.');
+      setResyncNonce((n) => n + 1);
+    });
+  };
+
   const handleSeedSample = async () => {
     if (!uid || seeding) return;
     setSeeding(true);
@@ -1536,6 +1596,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   };
 
   const openLogPurchase = (accountId?: string, dateIso?: string | null) => {
+    setEditingEntry(null);
     const budgetScopedAcc =
       activeBudget &&
       activeBudget.accountId !== 'all' &&
@@ -1551,6 +1612,13 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     setLogDefaultDate(dateIso ?? null);
     setLogModalOpen(true);
   };
+
+  const openEditEntry = useCallback((entry: LedgerEntry) => {
+    setEditingEntry(entry);
+    setLogDefaultAccountId(entry.accountId);
+    setLogDefaultDate(entry.entryDate);
+    setLogModalOpen(true);
+  }, []);
 
   const openAccountsPopup = (initialAccountId: string | null = null) => {
     setAccountsPopupInitialId(initialAccountId);
@@ -2403,6 +2471,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                             entries={entries}
                             currency={currency}
                             selectedAccountId={selectedAccountId}
+                            onEditEntry={openEditEntry}
                             onDeleteEntry={handleDeleteEntry}
                             onClearAccountFilter={clearAccountFilter}
                           />
@@ -2695,6 +2764,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                   entries={entries}
                                   currency={currency}
                                   selectedAccountId={selectedAccountId}
+                                  onEditEntry={openEditEntry}
                                   onDeleteEntry={handleDeleteEntry}
                                   onClearAccountFilter={clearAccountFilter}
                                 />
@@ -2733,6 +2803,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                         onAdjustBalance={(acc) => setAdjustAccount(acc)}
                         onEditAccount={openEditAccount}
                         onDeleteAccount={handleDeleteAccount}
+                        onEditEntry={openEditEntry}
                         onDeleteEntry={handleDeleteEntry}
                       />
                     </Suspense>
@@ -2769,35 +2840,38 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       {/* Floating Apple-Style Transparent Glass Pill Mobile Navigation Bar */}
       <nav
         aria-label="Primary navigation"
-        className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-[360px] rounded-full p-1 ll-glass-nav ll-nova-nav-pinned"
+        className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-28px)] max-w-[372px] rounded-full p-1 ll-glass-nav ll-nova-nav-pinned touch-manipulation select-none"
       >
-        <div className="grid grid-cols-4 h-[50px] gap-0.5">
+        <div className="grid grid-cols-4 h-[54px] gap-0.5">
           {navItems.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             return (
               <button
                 key={id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onPointerDown={() => preloadNavTab(id)}
                 onClick={(e) => handleNavTabSelect(id, e.currentTarget)}
-                className={`ll-press ll-nav-btn flex flex-col items-center justify-center rounded-full gap-0.5 cursor-pointer transition-[color,background-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                className={`group ll-nav-btn h-full w-full flex flex-col items-center justify-center rounded-full gap-0.5 cursor-pointer touch-manipulation select-none transition-[color,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   active
                     ? 'll-glass-nav-active text-[#FF5500]'
-                    : 'text-slate-600/90 dark:text-slate-300/80 hover:text-slate-900 dark:hover:text-white'
+                    : 'text-slate-600/90 dark:text-slate-300/80 [@media(hover:hover)]:hover:text-slate-900 dark:[@media(hover:hover)]:hover:text-white'
                 }`}
               >
-                <Icon
-                  className={`relative z-10 w-[18px] h-[18px] transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    active ? 'scale-105' : 'scale-100'
-                  }`}
-                  strokeWidth={active ? 2.25 : 1.8}
-                />
-                <span
-                  className={`relative z-10 text-[10px] leading-none tracking-tight ${
-                    active ? 'font-semibold text-[#C2410C]' : 'font-medium'
-                  }`}
-                >
-                  {label}
+                <span className="pointer-events-none flex flex-col items-center justify-center gap-0.5 transition-transform duration-100 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-active:scale-92">
+                  <Icon
+                    className={`relative z-10 w-[19px] h-[19px] transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      active ? 'scale-105' : 'scale-100'
+                    }`}
+                    strokeWidth={active ? 2.25 : 1.8}
+                  />
+                  <span
+                    className={`relative z-10 text-[10px] leading-none tracking-tight ${
+                      active ? 'font-semibold text-[#C2410C]' : 'font-medium'
+                    }`}
+                  >
+                    {label}
+                  </span>
                 </span>
               </button>
             );
@@ -2850,6 +2924,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             selectedAccountId={selectedAccountId}
             onClose={() => setSelectedCalendarDate(null)}
             onLogForDate={(iso) => openLogPurchase(undefined, iso)}
+            onEditEntry={openEditEntry}
             onDeleteEntry={handleDeleteEntry}
           />
         </Suspense>
@@ -2939,10 +3014,15 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             entries={entries}
             defaultAccountId={logDefaultAccountId}
             defaultDate={logDefaultDate}
+            editingEntry={editingEntry}
             activeBudget={activeBudget}
             activeBudgetProgress={activeBudgetProgress}
-            onClose={() => setLogModalOpen(false)}
+            onClose={() => {
+              setLogModalOpen(false);
+              setEditingEntry(null);
+            }}
             onSubmit={handleLogEntry}
+            onUpdateEntry={handleEditEntry}
             onSetBalance={handleDirectBalance}
           />
         </Suspense>

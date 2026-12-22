@@ -308,13 +308,36 @@ service cloud.firestore {
           && isValidId(entryId)
           && isValidLedgerEntry(incoming(), userId)
           && incoming().userId == existing().userId
-          && incoming().accountId == existing().accountId
-          && incoming().kind == existing().kind
-          && incoming().amount == existing().amount
-          && incoming().previousBalance == existing().previousBalance
-          && incoming().resultingBalance == existing().resultingBalance
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'note', 'entryDate']);
+          && (
+            // Action: Edit metadata only (category, note, entryDate)
+            (
+              incoming().accountId == existing().accountId
+              && incoming().kind == existing().kind
+              && incoming().amount == existing().amount
+              && incoming().previousBalance == existing().previousBalance
+              && incoming().resultingBalance == existing().resultingBalance
+              && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'note', 'entryDate'])
+            ) ||
+            // Action: Full entry edit (account, kind, amount, balance snapshot, metadata)
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'accountId',
+                'kind',
+                'amount',
+                'previousBalance',
+                'resultingBalance',
+                'category',
+                'note',
+                'entryDate'
+              ])
+              && (
+                incoming().accountId == existing().accountId
+                || accountExists(userId, incoming().accountId)
+                || accountExistsAfter(userId, incoming().accountId)
+              )
+            )
+          );
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
       }
 

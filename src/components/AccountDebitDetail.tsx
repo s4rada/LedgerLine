@@ -40,6 +40,7 @@ interface AccountDebitDetailProps {
   onAdjustBalance: (account: Account) => void;
   onEditAccount: (account: Account) => void;
   onDeleteAccount: (accountId: string) => Promise<void>;
+  onEditEntry?: (entry: LedgerEntry) => void;
   onDeleteEntry?: (entry: LedgerEntry) => Promise<void>;
 }
 
@@ -59,6 +60,7 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
   onAdjustBalance,
   onEditAccount,
   onDeleteAccount,
+  onEditEntry,
   onDeleteEntry,
 }: AccountDebitDetailProps) {
   const [activityFilter, setActivityFilter] = useState<'all' | 'purchase' | 'income'>('all');
@@ -498,48 +500,96 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
               return (
                 <li
                   key={entry.id}
-                  className="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+                  className="px-4 sm:px-5 py-3 flex items-center justify-between gap-2.5 hover:bg-slate-50/70 transition-colors"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                        isAdjustment
-                          ? 'bg-slate-100 text-slate-600'
-                          : isPositive
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-orange-50 text-[#FF5500]'
-                      }`}
-                      aria-hidden="true"
+                  {onEditEntry ? (
+                    <button
+                      type="button"
+                      onClick={() => onEditEntry(entry)}
+                      className="flex items-center justify-between gap-3 min-w-0 flex-1 text-left cursor-pointer group"
+                      aria-label={`Edit ${entry.note || entry.category}`}
                     >
-                      {isAdjustment ? (
-                        <SlidersHorizontal className="w-3.5 h-3.5" />
-                      ) : isPositive ? (
-                        <ArrowDownLeft className="w-4 h-4" />
-                      ) : (
-                        <ArrowUpRight className="w-4 h-4" />
-                      )}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[13px] sm:text-sm font-semibold text-slate-900 truncate">
-                        {entry.note.trim() || entry.category}
-                      </p>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        {formatShortDate(entry.entryDate)} · {entry.note.trim() ? entry.category : ENTRY_KIND_LABELS[entry.kind]}
-                      </p>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                            isAdjustment
+                              ? 'bg-slate-100 text-slate-600'
+                              : isPositive
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-orange-50 text-[#FF5500]'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {isAdjustment ? (
+                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                          ) : isPositive ? (
+                            <ArrowDownLeft className="w-4 h-4" />
+                          ) : (
+                            <ArrowUpRight className="w-4 h-4" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[13px] sm:text-sm font-semibold text-slate-900 group-hover:text-[#FF5500] transition-colors truncate">
+                            {entry.note.trim() || entry.category}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {formatShortDate(entry.entryDate)} · {entry.note.trim() ? entry.category : ENTRY_KIND_LABELS[entry.kind]}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`font-mono text-[13px] sm:text-sm font-semibold tabular-nums shrink-0 ${
+                          isPositive ? 'text-emerald-700' : 'text-slate-900'
+                        }`}
+                      >
+                        {formatMoney(entry.amount, currency, { signed: true })}
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="flex items-center justify-between gap-3 min-w-0 flex-1">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                            isAdjustment
+                              ? 'bg-slate-100 text-slate-600'
+                              : isPositive
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-orange-50 text-[#FF5500]'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {isAdjustment ? (
+                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                          ) : isPositive ? (
+                            <ArrowDownLeft className="w-4 h-4" />
+                          ) : (
+                            <ArrowUpRight className="w-4 h-4" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[13px] sm:text-sm font-semibold text-slate-900 truncate">
+                            {entry.note.trim() || entry.category}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {formatShortDate(entry.entryDate)} · {entry.note.trim() ? entry.category : ENTRY_KIND_LABELS[entry.kind]}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`font-mono text-[13px] sm:text-sm font-semibold tabular-nums shrink-0 ${
+                          isPositive ? 'text-emerald-700' : 'text-slate-900'
+                        }`}
+                      >
+                        {formatMoney(entry.amount, currency, { signed: true })}
+                      </span>
                     </div>
-                  </div>
+                  )}
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span
-                      className={`font-mono text-[13px] sm:text-sm font-semibold tabular-nums ${
-                        isPositive ? 'text-emerald-700' : 'text-slate-900'
-                      }`}
-                    >
-                      {formatMoney(entry.amount, currency, { signed: true })}
-                    </span>
-
-                    {onDeleteEntry &&
-                      (confirmDeleteEntryId === entry.id ? (
+                  {(onEditEntry || onDeleteEntry) && (
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {onDeleteEntry && confirmDeleteEntryId === entry.id ? (
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -558,16 +608,31 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
                           </button>
                         </div>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteEntryId(entry.id)}
-                          aria-label={`Delete ${entry.note || entry.category}`}
-                          className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      ))}
-                  </div>
+                        <>
+                          {onEditEntry && (
+                            <button
+                              type="button"
+                              onClick={() => onEditEntry(entry)}
+                              aria-label={`Edit ${entry.note || entry.category}`}
+                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-[#FF5500] hover:bg-[#FFF2EB] transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {onDeleteEntry && (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteEntryId(entry.id)}
+                              aria-label={`Delete ${entry.note || entry.category}`}
+                              className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
                 </li>
               );
             })}

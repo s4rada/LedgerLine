@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   ENTRY_KIND_LABELS,
   type Account,
@@ -16,6 +16,7 @@ interface DaySpendingModalProps {
   selectedAccountId: string | 'all';
   onClose: () => void;
   onLogForDate: (isoDate: string) => void;
+  onEditEntry?: (entry: LedgerEntry) => void;
   onDeleteEntry: (entry: LedgerEntry) => Promise<void>;
 }
 
@@ -40,6 +41,7 @@ export function DaySpendingModal({
   selectedAccountId,
   onClose,
   onLogForDate,
+  onEditEntry,
   onDeleteEntry,
 }: DaySpendingModalProps) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -158,20 +160,33 @@ export function DaySpendingModal({
                       {acc ? ` · ${acc.name}` : ''}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     <span
-                      className={`font-mono text-xs font-semibold tabular-nums ${
+                      className={`font-mono text-xs font-semibold tabular-nums mr-0.5 ${
                         positive ? 'text-emerald-700' : 'text-red-700'
                       }`}
                     >
                       {formatMoney(entry.amount, currency, { signed: true })}
                     </span>
+                    {onEditEntry && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onEditEntry(entry);
+                        }}
+                        aria-label={`Edit ${entry.note || entry.category}`}
+                        className="w-7 h-7 inline-flex items-center justify-center text-slate-400 hover:text-[#FF5500] hover:bg-[#FFF2EB] rounded-md cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={deletingId === entry.id}
                       onClick={() => handleDelete(entry)}
                       aria-label="Delete entry"
-                      className="p-1 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md cursor-pointer disabled:opacity-50"
+                      className="w-7 h-7 inline-flex items-center justify-center text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md cursor-pointer disabled:opacity-50"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

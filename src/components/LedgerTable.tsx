@@ -1,5 +1,5 @@
 import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { Search, Trash2 } from 'lucide-react';
+import { Pencil, Search, Trash2 } from 'lucide-react';
 import {
   ENTRY_KIND_LABELS,
   type Account,
@@ -14,6 +14,7 @@ interface LedgerTableProps {
   entries: LedgerEntry[];
   currency: CurrencyCode;
   selectedAccountId: string | 'all';
+  onEditEntry?: (entry: LedgerEntry) => void;
   onDeleteEntry: (entry: LedgerEntry) => Promise<void>;
   onClearAccountFilter?: () => void;
 }
@@ -25,6 +26,7 @@ export const LedgerTable = memo(function LedgerTable({
   entries,
   currency,
   selectedAccountId,
+  onEditEntry,
   onDeleteEntry,
   onClearAccountFilter,
 }: LedgerTableProps) {
@@ -178,35 +180,72 @@ export const LedgerTable = memo(function LedgerTable({
             return (
               <div
                 key={entry.id}
-                className="ll-row-cv px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+                className="ll-row-cv px-4 py-3 flex items-center justify-between gap-2.5 hover:bg-slate-50/70 transition-colors"
               >
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-medium text-slate-900 truncate leading-snug">
-                    {entry.note || entry.category}
-                  </p>
-                  <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                    <span className="font-mono tabular-nums">{formatShortDate(entry.entryDate)}</span>
-                    <span aria-hidden="true"> · </span>
-                    <span>{acc?.name ?? 'Removed'}</span>
-                    <span aria-hidden="true"> · </span>
-                    <span>{entry.category}</span>
-                  </p>
-                </div>
+                {onEditEntry ? (
+                  <button
+                    type="button"
+                    onClick={() => onEditEntry(entry)}
+                    className="flex-1 min-w-0 flex items-center justify-between gap-3 text-left cursor-pointer group"
+                    aria-label={`Edit ${entry.note || entry.category}`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-medium text-slate-900 group-hover:text-[#FF5500] transition-colors truncate leading-snug">
+                        {entry.note || entry.category}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                        <span className="font-mono tabular-nums">{formatShortDate(entry.entryDate)}</span>
+                        <span aria-hidden="true"> · </span>
+                        <span>{acc?.name ?? 'Removed'}</span>
+                        <span aria-hidden="true"> · </span>
+                        <span>{entry.category}</span>
+                      </p>
+                    </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="text-right">
-                    <p
-                      className={`font-mono text-[13px] font-semibold tabular-nums whitespace-nowrap ${
-                        positive ? 'text-emerald-700' : 'text-red-700'
-                      }`}
-                    >
-                      {formatMoney(entry.amount, currency, { signed: true })}
-                    </p>
-                    <p className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
-                      Bal {formatMoney(entry.resultingBalance, currency, { compact: Math.abs(entry.resultingBalance) >= 10000 })}
-                    </p>
+                    <div className="text-right shrink-0">
+                      <p
+                        className={`font-mono text-[13px] font-semibold tabular-nums whitespace-nowrap ${
+                          positive ? 'text-emerald-700' : 'text-red-700'
+                        }`}
+                      >
+                        {formatMoney(entry.amount, currency, { signed: true })}
+                      </p>
+                      <p className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
+                        Bal {formatMoney(entry.resultingBalance, currency, { compact: Math.abs(entry.resultingBalance) >= 10000 })}
+                      </p>
+                    </div>
+                  </button>
+                ) : (
+                  <div className="flex-1 min-w-0 flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-medium text-slate-900 truncate leading-snug">
+                        {entry.note || entry.category}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                        <span className="font-mono tabular-nums">{formatShortDate(entry.entryDate)}</span>
+                        <span aria-hidden="true"> · </span>
+                        <span>{acc?.name ?? 'Removed'}</span>
+                        <span aria-hidden="true"> · </span>
+                        <span>{entry.category}</span>
+                      </p>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <p
+                        className={`font-mono text-[13px] font-semibold tabular-nums whitespace-nowrap ${
+                          positive ? 'text-emerald-700' : 'text-red-700'
+                        }`}
+                      >
+                        {formatMoney(entry.amount, currency, { signed: true })}
+                      </p>
+                      <p className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
+                        Bal {formatMoney(entry.resultingBalance, currency, { compact: Math.abs(entry.resultingBalance) >= 10000 })}
+                      </p>
+                    </div>
                   </div>
+                )}
 
+                <div className="flex items-center gap-0.5 shrink-0">
                   {confirmId === entry.id ? (
                     <div className="inline-flex items-center gap-1 shrink-0">
                       <button
@@ -226,15 +265,28 @@ export const LedgerTable = memo(function LedgerTable({
                       </button>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmId(entry.id)}
-                      aria-label="Delete entry and revert balance"
-                      title="Delete entry and revert balance"
-                      className="w-8 h-8 inline-flex items-center justify-center text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer shrink-0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <>
+                      {onEditEntry && (
+                        <button
+                          type="button"
+                          onClick={() => onEditEntry(entry)}
+                          aria-label={`Edit ${entry.note || entry.category}`}
+                          title="Edit entry"
+                          className="w-8 h-8 inline-flex items-center justify-center text-slate-400 hover:text-[#FF5500] hover:bg-[#FFF2EB] rounded-lg transition-colors cursor-pointer shrink-0"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setConfirmId(entry.id)}
+                        aria-label="Delete entry and revert balance"
+                        title="Delete entry and revert balance"
+                        className="w-8 h-8 inline-flex items-center justify-center text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
                   )}
                 </div>
               </div>

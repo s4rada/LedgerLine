@@ -108,7 +108,9 @@ html.dark .bg-white\/95 {
 html.dark .bg-white\/90 {
   background-color: color-mix(in srgb, var(--ll-surface) 88%, transparent);
 }
-html.dark .bg-slate-50 {
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60 {
   background-color: var(--ll-surface-alt);
 }
 html.dark .bg-slate-100 {
@@ -136,9 +138,16 @@ html.dark .border-slate-200,
 html.dark .border-slate-200\/80 {
   border-color: var(--ll-border);
 }
+html.dark .hover\:border-slate-300:hover {
+  border-color: #3a4254;
+}
+html.amoled .hover\:border-slate-300:hover {
+  border-color: #2c2c34;
+}
 html.dark .border-slate-100 {
   border-color: var(--ll-border-soft);
 }
+html.dark .divide-slate-100 > :not(:last-child),
 html.dark .divide-slate-100 > :not(:first-child) {
   border-color: var(--ll-border-soft);
 }
@@ -162,7 +171,8 @@ html.dark .placeholder\:text-slate-300::placeholder {
 html.dark .bg-\[\#FFF2EB\] {
   background-color: var(--ll-accent-soft);
 }
-html.dark .bg-\[\#FFF7F3\] {
+html.dark .bg-\[\#FFF7F3\],
+html.dark .hover\:bg-\[\#FFF7F3\]:hover {
   background-color: var(--ll-accent-soft-2);
 }
 html.dark .border-\[\#FFD0B8\],
@@ -180,7 +190,8 @@ html.dark .text-red-800 {
   color: #f87171;
 }
 html.dark .bg-red-50,
-html.dark .bg-red-50\/80 {
+html.dark .bg-red-50\/80,
+html.dark .hover\:bg-red-50:hover {
   background-color: rgba(239, 68, 68, 0.14);
 }
 html.dark .bg-orange-50 {
@@ -703,6 +714,10 @@ html.ll-theme-switching article {
 
 .ll-nav-btn {
   position: relative;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 @keyframes ll-fluid-circle-in {
@@ -732,6 +747,14 @@ html.ll-theme-switching article {
     opacity: 0.86;
     filter: brightness(0.94);
   }
+}
+
+html.ll-nova-reveal::view-transition,
+html.ll-nova-reveal::view-transition-group(*),
+html.ll-nova-reveal::view-transition-image-pair(*),
+html.ll-nova-reveal::view-transition-old(*),
+html.ll-nova-reveal::view-transition-new(*) {
+  pointer-events: none;
 }
 
 html.ll-nova-reveal::view-transition-old(root),
