@@ -267,13 +267,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const homeMainRef = useRef<HTMLElement | null>(null);
   const lastNonZeroScrollAtRef = useRef<number>(0);
 
-  // Shared-element morph refs & metrics across Cover (t=0) <-> Expanded Dashboard (t=1)
-  interface RectBox {
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-  }
+  // Shared-element lockstep transition refs & metrics across Cover (t=0) <-> Expanded Dashboard (t=1)
   interface LogoMetrics {
     x0: number;
     y0: number;
@@ -288,10 +282,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     scale1: number;
     headerH: number;
     halfH: number;
-    coverCard: RectBox | null;
-    homeCard: RectBox | null;
-    coverWeek: RectBox | null;
-    homeWeek: RectBox | null;
   }
   const coverHeaderShellRef = useRef<HTMLDivElement | null>(null);
   const coverHeaderTintRef = useRef<HTMLDivElement | null>(null);
@@ -314,19 +304,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const morphSubtitleRef = useRef<HTMLSpanElement | null>(null);
   const bottomCardSectionRef = useRef<HTMLElement | null>(null);
   const homeExpandedLayerRef = useRef<HTMLDivElement | null>(null);
-  const homeLowerContentRef = useRef<HTMLDivElement | null>(null);
-
-  // Shared-element anchor & overlay refs (Budget/Total <-> Net Total card, Compact <-> Detailed week strip)
-  const coverCardAnchorRef = useRef<HTMLDivElement | null>(null);
-  const homeCardAnchorRef = useRef<HTMLElement | null>(null);
-  const coverWeekAnchorRef = useRef<HTMLDivElement | null>(null);
-  const homeWeekAnchorRef = useRef<HTMLDivElement | null>(null);
-  const morphCardRef = useRef<HTMLDivElement | null>(null);
-  const morphCardBgRef = useRef<HTMLDivElement | null>(null);
-  const morphCardFromRef = useRef<HTMLDivElement | null>(null);
-  const morphCardToRef = useRef<HTMLDivElement | null>(null);
-  const morphWeekRef = useRef<HTMLDivElement | null>(null);
-  const morphWeekTotalsRef = useRef<HTMLDivElement | null>(null);
 
   const logoMetricsRef = useRef<LogoMetrics | null>(null);
   const lastMorphRef = useRef<{
@@ -379,18 +356,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     return offset < 0 ? -damped : damped;
   };
 
-  const toRelRect = (el: HTMLElement | null, pageRect: DOMRect, offsetY = 0): RectBox | null => {
-    if (!el) return null;
-    const r = el.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) return null;
-    return {
-      x: r.left - pageRect.left,
-      y: r.top - pageRect.top - offsetY,
-      w: r.width,
-      h: r.height,
-    };
-  };
-
   const measureLogoPositions = (): LogoMetrics | null => {
     const pageEl = page1Ref.current;
     const coverEl = coverLogoAnchorRef.current;
@@ -405,12 +370,11 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     const spacerRect = headerSpacerRef.current?.getBoundingClientRect();
     const headerH = spacerRect && spacerRect.height > 20 ? spacerRect.height : 48;
 
-    // coverHeaderShellRef stays permanently welded to top: 0 when posPx >= 0.
+    // Undo current shift on coverHeaderShellRef so cover logo rect is always measured at t=0.
     const posPx = springPosRef.current;
     const rawT = Math.max(0, Math.min(1, -posPx / h));
     const smoothT = rawT * rawT * (3 - 2 * rawT);
-    const curShift = posPx > 0 ? 0 : -(halfH - headerH) * smoothT;
-    const bottomShift = posPx > 0 ? posPx : 0;
+    const curShift = posPx > 0 ? posPx : -(halfH - headerH) * smoothT;
 
     const coverRect = coverEl.getBoundingClientRect();
     const headerRect = headerEl.getBoundingClientRect();
@@ -419,7 +383,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     const coverArrowRect = coverArrowAnchorRef.current?.getBoundingClientRect();
     const headerArrowRect = headerArrowAnchorRef.current?.getBoundingClientRect();
 
-    // Header top bar counter-translates so its screen position is always pinned at t=1.
     const x0 = coverRect.left - pageRect.left;
     const y0 = coverRect.top - pageRect.top - curShift;
     const w0 = coverRect.width;
@@ -433,13 +396,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     const headerArrowWidth = headerArrowRect ? headerArrowRect.width : 0;
 
     const scale1 = h0 > 0 ? h1 / h0 : 0.25;
-
-    // Include homeMain scroll offset only when at top so anchors align when expanding/collapsing.
-    const homeScroll = homeMainRef.current?.scrollTop ?? 0;
-    const coverCard = toRelRect(coverCardAnchorRef.current, pageRect, bottomShift);
-    const homeCard = toRelRect(homeCardAnchorRef.current, pageRect, -homeScroll);
-    const coverWeek = toRelRect(coverWeekAnchorRef.current, pageRect, bottomShift);
-    const homeWeek = toRelRect(homeWeekAnchorRef.current, pageRect, -homeScroll);
 
     const metrics: LogoMetrics = {
       x0,
@@ -455,10 +411,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       scale1,
       headerH,
       halfH,
-      coverCard,
-      homeCard,
-      coverWeek,
-      homeWeek,
     };
 
     logoMetricsRef.current = metrics;
@@ -470,20 +422,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
         lastMorphRef.current.morphWidth = nextW;
         morphLogoRef.current.style.width = nextW;
       }
-    }
-
-    // Size shared-element morph layers ONCE during measurement (never inside rAF frames)
-    if (morphCardRef.current && homeCard) {
-      morphCardRef.current.style.width = `${Math.max(1, homeCard.w).toFixed(1)}px`;
-      morphCardRef.current.style.height = `${Math.max(1, homeCard.h).toFixed(1)}px`;
-    }
-    if (morphCardBgRef.current && homeCard) {
-      morphCardBgRef.current.style.width = `${Math.max(1, homeCard.w).toFixed(1)}px`;
-      morphCardBgRef.current.style.height = `${Math.max(1, homeCard.h).toFixed(1)}px`;
-    }
-    if (morphWeekRef.current && homeWeek) {
-      morphWeekRef.current.style.width = `${Math.max(1, homeWeek.w).toFixed(1)}px`;
-      morphWeekRef.current.style.height = `${Math.max(1, homeWeek.h).toFixed(1)}px`;
     }
 
     return metrics;
@@ -502,76 +440,67 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     const h = getViewportHeight();
     if (h <= 0) return;
 
-    // t = 0 at Cover (posPx = 0), t = 1 at Home Dashboard (posPx = -h)
+    // ONE unified curve p drives every element in lockstep (zero staggered drifting parts)
     const rawT = Math.max(0, Math.min(1, -posPx / h));
-    // Hermite smoothstep for silky natural acceleration/deceleration
-    const smoothT = rawT * rawT * (3 - 2 * rawT);
-    const isMorphing = rawT > 0.002 && rawT < 0.998;
-    const isExpandedRest = rawT >= 0.998;
-    const isSplitRest = rawT <= 0.002;
-    const nextState: 'split' | 'morph' | 'expanded' = isMorphing
-      ? 'morph'
-      : isExpandedRest
-        ? 'expanded'
-        : 'split';
+    const p = rawT * rawT * (3 - 2 * rawT);
+    const isExpandedRest = rawT >= 0.999;
+    const isSplitRest = rawT <= 0.001 && posPx <= 0.5;
+    const isPullingDown = posPx > 0;
 
     const cache = lastMorphRef.current;
     const { headerH, halfH } = metrics;
+    const travel = Math.max(0, halfH - headerH);
 
-    // 1. Pinned Shrinking Orange Header Shell — ALWAYS welded to y=0 / notification bar (never drops down to reveal black)
-    const headerShift = posPx > 0 ? 0 : -(halfH - headerH) * smoothT;
+    // 1. Orange Cover Shell & Notification Bar Skirt:
+    //    - Pulling down (posPx > 0): ENTIRE cover moves down as ONE piece with lower card; top skirt keeps status bar 100% orange.
+    //    - Expanding (t: 0 -> 1): bottom edge glides smoothly from 50% -> headerH.
+    const sheetShift = isPullingDown ? posPx : -travel * p;
     const shellEl = coverHeaderShellRef.current;
     if (shellEl) {
-      shellEl.style.transform = `translate3d(0, ${headerShift.toFixed(1)}px, 0)`;
+      shellEl.style.transform =
+        Math.abs(sheetShift) < 0.05 ? 'none' : `translate3d(0, ${sheetShift.toFixed(1)}px, 0)`;
     }
     if (coverTopBarRef.current) {
-      coverTopBarRef.current.style.transform = `translate3d(0, ${(-headerShift).toFixed(1)}px, 0)`;
+      coverTopBarRef.current.style.transform =
+        Math.abs(sheetShift) < 0.05 ? 'none' : `translate3d(0, ${(-sheetShift).toFixed(1)}px, 0)`;
     }
     if (coverArtLayerRef.current) {
-      const pullShift = posPx > 0 ? Math.min(28, posPx * 0.25) : 0;
-      const artOp = Math.max(0, 1 - rawT * 1.65);
-      coverArtLayerRef.current.style.opacity = artOp.toFixed(3);
-      coverArtLayerRef.current.style.transform =
-        posPx > 0
-          ? `translate3d(0, ${pullShift.toFixed(1)}px, 0)`
-          : `translate3d(0, ${(smoothT * 18).toFixed(1)}px, 0) scale(${(1 - smoothT * 0.05).toFixed(4)})`;
+      coverArtLayerRef.current.style.opacity = isPullingDown ? '1' : (1 - p).toFixed(3);
     }
     if (coverHeaderTintRef.current) {
-      coverHeaderTintRef.current.style.opacity = Math.max(0, 1 - rawT * 1.35).toFixed(3);
+      coverHeaderTintRef.current.style.opacity = isPullingDown ? '1' : (1 - p).toFixed(3);
     }
     if (coverTopActionsRef.current) {
-      const op = Math.max(0, 1 - rawT * 2.4);
+      const op = isPullingDown ? 1 : Math.max(0, 1 - p * 1.6);
       coverTopActionsRef.current.style.opacity = op.toFixed(3);
-      coverTopActionsRef.current.style.pointerEvents = rawT < 0.3 ? 'auto' : 'none';
-      coverTopActionsRef.current.style.transform = `translate3d(0, ${(smoothT * -6).toFixed(1)}px, 0)`;
+      coverTopActionsRef.current.style.pointerEvents = p < 0.35 ? 'auto' : 'none';
     }
     if (headerTopActionsRef.current) {
-      const op = Math.max(0, Math.min(1, (rawT - 0.35) / 0.55));
+      const op = isPullingDown ? 0 : Math.max(0, Math.min(1, (p - 0.25) / 0.75));
       headerTopActionsRef.current.style.opacity = op.toFixed(3);
-      headerTopActionsRef.current.style.pointerEvents = rawT > 0.6 ? 'auto' : 'none';
-      headerTopActionsRef.current.style.transform = `translate3d(0, ${((1 - smoothT) * 6).toFixed(1)}px, 0)`;
+      headerTopActionsRef.current.style.pointerEvents = p > 0.65 ? 'auto' : 'none';
     }
     if (coverLogoBtnRef.current) {
       coverLogoBtnRef.current.style.pointerEvents = rawT < 0.08 ? 'auto' : 'none';
     }
 
-    // 2. Morphing Shared LEDGERLINE Logo (Cover bottom-left <-> Header top-left)
+    // 2. Shared LEDGERLINE Logo — strictly lockstep with sheetShift & p
     let curX: number;
     let curY: number;
     let curScale: number;
 
-    if (posPx > 0) {
+    if (isPullingDown) {
       curX = metrics.x0;
-      curY = metrics.y0 + Math.min(20, posPx * 0.18);
+      curY = metrics.y0 + posPx;
       curScale = 1;
     } else if (posPx < -h) {
       curX = metrics.x1;
       curY = metrics.y1;
       curScale = metrics.scale1;
     } else {
-      curX = metrics.x0 + (metrics.x1 - metrics.x0) * smoothT;
-      curY = metrics.y0 + (metrics.y1 - metrics.y0) * smoothT;
-      curScale = 1 + (metrics.scale1 - 1) * smoothT;
+      curX = metrics.x0 + (metrics.x1 - metrics.x0) * p;
+      curY = metrics.y0 + (metrics.y1 - metrics.y0) * p;
+      curScale = 1 + (metrics.scale1 - 1) * p;
     }
 
     const nextTransform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, 0) scale(${curScale.toFixed(4)})`;
@@ -593,7 +522,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
     if (metrics.scale1 > 0 && metrics.w1 > 0 && metrics.w0 > 0) {
       const targetUnscaledLogoW = metrics.w1 / metrics.scale1;
-      const curLogoW = metrics.w0 + (targetUnscaledLogoW - metrics.w0) * smoothT;
+      const curLogoW = metrics.w0 + (targetUnscaledLogoW - metrics.w0) * p;
       const nextWidth = `${curLogoW.toFixed(1)}px`;
       if (cache.morphWidth !== nextWidth) {
         cache.morphWidth = nextWidth;
@@ -604,7 +533,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     if (morphArrowRef.current && metrics.coverArrowWidth > 0 && metrics.headerArrowWidth > 0) {
       const targetUnscaledArrowW = metrics.headerArrowWidth / metrics.scale1;
       const curArrowW =
-        metrics.coverArrowWidth + (targetUnscaledArrowW - metrics.coverArrowWidth) * smoothT;
+        metrics.coverArrowWidth + (targetUnscaledArrowW - metrics.coverArrowWidth) * p;
       const nextArrowW = `${curArrowW.toFixed(1)}px`;
       if (cache.arrowWidth !== nextArrowW) {
         cache.arrowWidth = nextArrowW;
@@ -614,7 +543,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
     if (morphShaftRef.current) {
       const targetUnscaledShaftH = 1.85 / metrics.scale1;
-      const curShaftH = 3.25 + (targetUnscaledShaftH - 3.25) * smoothT;
+      const curShaftH = 3.25 + (targetUnscaledShaftH - 3.25) * p;
       const nextShaftH = `${curShaftH.toFixed(2)}px`;
       if (cache.shaftHeight !== nextShaftH) {
         cache.shaftHeight = nextShaftH;
@@ -622,7 +551,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       }
     }
     if (morphPathRef.current) {
-      const curStroke = 3.25 + (1.85 - 3.25) * smoothT;
+      const curStroke = 3.25 + (1.85 - 3.25) * p;
       const nextStroke = curStroke.toFixed(2);
       if (cache.strokeWidth !== nextStroke) {
         cache.strokeWidth = nextStroke;
@@ -631,8 +560,8 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     }
 
     if (morphSubtitleRef.current) {
-      const subOpacity = Math.max(0, 1 - rawT * 2.85).toFixed(3);
-      const subTransform = `translate3d(0, ${(rawT * -8).toFixed(1)}px, 0)`;
+      const subOpacity = isPullingDown ? '1' : Math.max(0, 1 - p * 2.2).toFixed(3);
+      const subTransform = `translate3d(0, ${(p * -6).toFixed(1)}px, 0)`;
       if (cache.subOpacity !== subOpacity) {
         cache.subOpacity = subOpacity;
         morphSubtitleRef.current.style.opacity = subOpacity;
@@ -643,114 +572,24 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       }
     }
 
-    // 3. Cover Resting Lower Half & Dashboard Scroll Layer visibility
+    // 3. Lower Content Sheet — WELDED pixel-for-pixel to the orange cover bottom edge in BOTH directions!
     const bottomCardSection = bottomCardSectionRef.current;
     if (bottomCardSection) {
-      const pullDown = posPx > 0 ? Math.min(24, posPx * 0.22) : 0;
       bottomCardSection.style.transform =
-        pullDown > 0 ? `translate3d(0, ${pullDown.toFixed(1)}px, 0)` : 'none';
-      const bgOp = isSplitRest ? 1 : isExpandedRest ? 0 : Math.max(0, 1 - rawT * 2.1);
-      bottomCardSection.style.opacity = bgOp.toFixed(3);
+        Math.abs(sheetShift) < 0.05 ? 'none' : `translate3d(0, ${sheetShift.toFixed(1)}px, 0)`;
+      bottomCardSection.style.opacity = isPullingDown ? '1' : (1 - p).toFixed(3);
       bottomCardSection.style.pointerEvents = isSplitRest ? 'auto' : 'none';
     }
 
     const homeLayer = homeExpandedLayerRef.current;
     if (homeLayer) {
-      const homeOp = isExpandedRest ? 1 : isSplitRest || posPx >= 0 ? 0 : Math.min(1, rawT * 1.45);
-      homeLayer.style.opacity = homeOp.toFixed(3);
+      const homeShift = isPullingDown ? travel + posPx : travel * (1 - p);
+      homeLayer.style.transform =
+        isExpandedRest && Math.abs(homeShift) < 0.05
+          ? 'none'
+          : `translate3d(0, ${homeShift.toFixed(1)}px, 0)`;
+      homeLayer.style.opacity = isPullingDown ? '0' : p.toFixed(3);
       homeLayer.style.pointerEvents = isExpandedRest ? 'auto' : 'none';
-    }
-
-    // Lower dashboard sections (AccountsCarousel + compact 5-entry Activity) rise below the transforming week strip
-    const lowerEl = homeLowerContentRef.current;
-    if (lowerEl) {
-      if (isExpandedRest) {
-        lowerEl.style.opacity = '1';
-        lowerEl.style.transform = 'none';
-      } else if (isSplitRest) {
-        lowerEl.style.opacity = '0';
-        lowerEl.style.transform = 'translate3d(0, 56px, 0)';
-      } else {
-        const lowerT = Math.max(0, Math.min(1, (rawT - 0.16) / 0.72));
-        const lowerSmooth = lowerT * lowerT * (3 - 2 * lowerT);
-        lowerEl.style.opacity = lowerSmooth.toFixed(3);
-        lowerEl.style.transform = `translate3d(0, ${((1 - lowerSmooth) * 56).toFixed(1)}px, 0)`;
-      }
-    }
-
-    // 4. Shared-Element Morph: Cover Budget/Total Card <-> Dashboard Total Net Balance & Safe Buffer Card
-    const hasCardMorph = Boolean(metrics.coverCard && metrics.homeCard);
-    const hasWeekMorph = Boolean(metrics.coverWeek && metrics.homeWeek);
-    const coverCardEl = coverCardAnchorRef.current;
-    const homeCardEl = homeCardAnchorRef.current;
-    const coverWeekEl = coverWeekAnchorRef.current;
-    const homeWeekEl = homeWeekAnchorRef.current;
-    const mCard = morphCardRef.current;
-    const mCardBg = morphCardBgRef.current;
-    const mWeek = morphWeekRef.current;
-
-    if (cache.modeState !== nextState) {
-      cache.modeState = nextState;
-      if (coverCardEl) coverCardEl.style.opacity = isMorphing && hasCardMorph ? '0' : '1';
-      if (homeCardEl) homeCardEl.style.opacity = isMorphing && hasCardMorph ? '0' : '1';
-      if (coverWeekEl) coverWeekEl.style.opacity = isMorphing && hasWeekMorph ? '0' : '1';
-      if (homeWeekEl) homeWeekEl.style.opacity = isMorphing && hasWeekMorph ? '0' : '1';
-      if (mCard) {
-        mCard.style.opacity = isMorphing && hasCardMorph ? '1' : '0';
-      }
-      if (mCardBg) {
-        mCardBg.style.opacity = isMorphing && hasCardMorph ? '1' : '0';
-      }
-      if (mWeek) {
-        mWeek.style.opacity = isMorphing && hasWeekMorph ? '1' : '0';
-      }
-    }
-
-    // GPU-only transform + opacity (zero width/height/borderRadius/boxShadow layout thrash per frame)
-    if (isMorphing && mCard && metrics.coverCard && metrics.homeCard) {
-      const c0 = metrics.coverCard;
-      const c1 = metrics.homeCard;
-      const x = c0.x + (c1.x - c0.x) * smoothT;
-      const y = c0.y + (c1.y - c0.y) * smoothT;
-
-      if (mCardBg) {
-        const sx = (c0.w + (c1.w - c0.w) * smoothT) / Math.max(1, c1.w);
-        const sy = (c0.h + (c1.h - c0.h) * smoothT) / Math.max(1, c1.h);
-        mCardBg.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
-        mCardBg.style.opacity = Math.min(1, 0.4 + smoothT * 0.6).toFixed(3);
-      }
-
-      mCard.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-
-      if (morphCardFromRef.current) {
-        const fromOp = Math.max(0, 1 - rawT / 0.48);
-        morphCardFromRef.current.style.opacity = fromOp.toFixed(3);
-        morphCardFromRef.current.style.transform = `translate3d(0, ${(-smoothT * 10).toFixed(1)}px, 0)`;
-      }
-      if (morphCardToRef.current) {
-        const toOp = Math.max(0, Math.min(1, (rawT - 0.16) / 0.6));
-        const toScale = 0.96 + 0.04 * smoothT;
-        morphCardToRef.current.style.opacity = toOp.toFixed(3);
-        morphCardToRef.current.style.transform = `translate3d(0, ${((1 - smoothT) * 10).toFixed(1)}px, 0) scale(${toScale.toFixed(4)})`;
-      }
-    }
-
-    // 5. Shared-Element Morph: Compact Week Strip <-> Detailed Week Strip (GPU transform only)
-    if (isMorphing && mWeek && metrics.coverWeek && metrics.homeWeek) {
-      const w0 = metrics.coverWeek;
-      const w1 = metrics.homeWeek;
-      const x = w0.x + (w1.x - w0.x) * smoothT;
-      const y = w0.y + (w1.y - w0.y) * smoothT;
-      const sx = (w0.w + (w1.w - w0.w) * smoothT) / Math.max(1, w1.w);
-      const scaleUniform = 0.94 + 0.06 * smoothT;
-
-      mWeek.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${Math.min(1.04, sx * 0.999).toFixed(4)}, ${scaleUniform.toFixed(4)})`;
-
-      if (morphWeekTotalsRef.current) {
-        const totOp = Math.max(0, Math.min(1, (rawT - 0.28) / 0.56));
-        morphWeekTotalsRef.current.style.opacity = totOp.toFixed(3);
-        morphWeekTotalsRef.current.style.transform = `translate3d(${((1 - smoothT) * 8).toFixed(1)}px, 0, 0)`;
-      }
     }
   };
 
@@ -776,9 +615,9 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     }
     if (springRafRef.current !== null) return;
 
-    // Critically damped spring — crisp iOS snap with zero gap-creating bounce overshoot
-    const STIFFNESS = 320;
-    const DAMPING = 35;
+    // Stiff critically damped spring — snaps crisply into place with zero lingering drift or overshoot
+    const STIFFNESS = 420;
+    const DAMPING = 41;
     let lastTime = performance.now();
 
     const tick = (now: number) => {
@@ -853,6 +692,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     }
 
     const rafId = window.requestAnimationFrame(() => {
+      if (springRafRef.current !== null || isDraggingVerticalRef.current) return;
       measureLogoPositions();
       paintTrack(springPosRef.current, 0);
     });
@@ -861,7 +701,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     let disposed = false;
     if (fonts?.ready) {
       void fonts.ready.then(() => {
-        if (disposed) return;
+        if (disposed || springRafRef.current !== null || isDraggingVerticalRef.current) return;
         measureLogoPositions();
         paintTrack(springPosRef.current, 0);
       });
@@ -1114,7 +954,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
         lastWheelTime = 0;
         settleFromPosition(wheelVel, true);
         wheelVel = 0;
-      }, 115);
+      }, 48);
     };
 
     window.addEventListener('touchstart', onTouchStart, { passive: true });
@@ -2167,7 +2007,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                   }
                 }}
                 title={homeMode === 'split' ? 'Expand Home dashboard' : 'Return to Ledgerline cover'}
-                className="absolute top-0 left-0 z-30 cursor-pointer select-none text-white pointer-events-auto flex flex-col items-start"
+                className="absolute top-0 left-0 z-30 cursor-pointer select-none text-white pointer-events-auto flex flex-col items-start outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent]"
                 style={{
                   transformOrigin: 'top left',
                   willChange: 'transform',
@@ -2194,226 +2034,43 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                 </span>
               </div>
 
-              {/* Permanent #FF5500 ceiling bleed extending above y=0 behind the phone notification bar */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 -top-40 h-[calc(160px+52%)] bg-[#FF5500] z-[5]"
-              />
-
-              {/* SHARED-ELEMENT MORPH CARD BACKDROP (GPU scale/translate only — zero borderRadius/boxShadow churn) */}
-              <div
-                ref={morphCardBgRef}
-                aria-hidden="true"
-                className="pointer-events-none select-none absolute top-0 left-0 z-[24] bg-white border border-slate-200 rounded-2xl origin-top-left"
-                style={{
-                  opacity: 0,
-                  contain: 'layout style paint',
-                  willChange: 'transform, opacity',
-                }}
-              />
-
-              {/* SHARED-ELEMENT MORPH LAYER: Budget/Total Card <-> Net Total & Safe Buffer Card (un-stretched text) */}
-              <div
-                ref={morphCardRef}
-                aria-hidden="true"
-                className="pointer-events-none select-none absolute top-0 left-0 z-[25] overflow-hidden origin-top-left"
-                style={{
-                  opacity: 0,
-                  contain: 'layout style paint',
-                  willChange: 'transform, opacity',
-                }}
-              >
-                {/* FROM: Active Cover slide snapshot (Budget or Total) */}
-                <div
-                  ref={morphCardFromRef}
-                  className="absolute inset-0 px-3 sm:px-8 py-1.5 flex items-center"
-                  style={{ willChange: 'opacity, transform' }}
-                >
-                  <div className="w-full max-w-[1220px] mx-auto flex items-center justify-between gap-2.5 sm:gap-5">
-                    {bottomCardPage === 'budget' && coverActiveBudget ? (
-                      <div className="min-w-0 flex-1 max-w-md">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#C2410C] truncate">
-                          <CalendarClock className="w-3 h-3 shrink-0" />
-                          <span className="truncate">
-                            {coverActiveBudget.name} · {coverActiveBudget.stateLabel}
-                          </span>
-                        </span>
-                        <p
-                          className={`font-mono text-xl sm:text-3xl lg:text-4xl font-semibold tabular-nums mt-0.5 leading-tight truncate ${
-                            coverActiveBudget.remaining >= 0 ? 'text-emerald-700' : 'text-red-700'
-                          }`}
-                        >
-                          {coverActiveBudget.remaining >= 0
-                            ? formatMoney(coverActiveBudget.remaining, coverCurrency)
-                            : `-${formatMoney(Math.abs(coverActiveBudget.remaining), coverCurrency)}`}
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="min-w-0">
-                        <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#C2410C]">
-                          {selectedAccount
-                            ? `${selectedAccount.name} total`
-                            : `Total · ${coverIncludedCount}/${coverTotalCount}`}
-                        </span>
-                        <p className="font-mono text-xl sm:text-3xl lg:text-4xl font-semibold text-slate-900 tabular-nums mt-0.5 leading-tight truncate">
-                          {hideTotal
-                            ? '••••••'
-                            : formatMoney(coverSummary.totalCurrent, coverCurrency)}
-                        </p>
-                      </div>
-                    )}
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1 sm:gap-2 shrink-0">
-                      <span className="sm:order-2 inline-flex items-center justify-center gap-1 px-3.5 sm:px-4 h-8 sm:h-9 text-xs font-semibold text-white bg-[#FF5500] rounded-lg whitespace-nowrap">
-                        <Plus className="w-3.5 h-3.5" />
-                        Log
-                      </span>
-                      <span className="sm:order-1 inline-flex items-center justify-center gap-1 px-2.5 sm:px-3.5 h-7.5 sm:h-9 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg whitespace-nowrap">
-                        <Wallet className="w-3.5 h-3.5" />
-                        Accounts
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* TO: Dashboard Total Net Balance & Safe Buffer snapshot */}
-                <div
-                  ref={morphCardToRef}
-                  className="absolute inset-0 p-5 sm:p-6 lg:p-7 flex flex-col justify-center"
-                  style={{ opacity: 0, willChange: 'opacity, transform' }}
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 sm:gap-6">
-                    <div className="min-w-0">
-                      <span className="inline-flex items-center gap-0.5 text-xs sm:text-[13px] font-semibold text-[#C2410C]">
-                        {selectedAccount
-                          ? `${selectedAccount.name} total`
-                          : `Included total (${includedAccounts.length} of ${accounts.length})`}
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </span>
-                      <p className="font-mono text-4xl sm:text-5xl lg:text-[52px] font-bold text-slate-900 tabular-nums tracking-tight leading-none mt-2">
-                        {hideTotal ? '••••••' : formatMoney(summary.totalCurrent, currency)}
-                      </p>
-                      {!hideTotal && (
-                        <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm">
-                          <span
-                            className={`inline-flex items-center gap-0.5 font-mono font-semibold tabular-nums ${
-                              summary.totalDelta > 0.004
-                                ? 'text-emerald-700'
-                                : summary.totalDelta < -0.004
-                                  ? 'text-red-700'
-                                  : 'text-slate-500'
-                            }`}
-                          >
-                            {formatMoney(summary.totalDelta, currency, { signed: true })} (
-                            {formatPercent(summary.totalDeltaPct, true)})
-                          </span>
-                          <span className="text-slate-400">·</span>
-                          <span className="text-slate-500 font-mono tabular-nums">
-                            Start {formatMoney(summary.totalStarting, currency)}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-end justify-between sm:justify-end gap-4 sm:gap-6 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100 shrink-0">
-                      <div className="grid grid-cols-2 gap-5 sm:gap-7">
-                        <div>
-                          <p className="text-xs text-slate-500">Threshold used</p>
-                          <p className="font-mono text-lg sm:text-2xl font-bold text-slate-900 tabular-nums mt-0.5">
-                            {summary.totalThresholdBudget > 0
-                              ? `${summary.totalThresholdPct.toFixed(1)}%`
-                              : '—'}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-slate-500">Safe buffer</p>
-                          <p
-                            className={`font-mono text-lg sm:text-2xl font-bold tabular-nums mt-0.5 ${
-                              summary.totalThresholdBudget <= 0
-                                ? 'text-slate-900'
-                                : summary.totalSafeRemaining >= 0
-                                  ? 'text-emerald-700'
-                                  : 'text-red-700'
-                            }`}
-                          >
-                            {summary.totalThresholdBudget > 0
-                              ? formatMoney(summary.totalSafeRemaining, currency, {
-                                  compact: Math.abs(summary.totalSafeRemaining) >= 100000,
-                                })
-                              : '—'}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="inline-flex items-center justify-center gap-1.5 px-3.5 h-10 text-xs sm:text-sm font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-xl whitespace-nowrap">
-                          <Sparkles className="w-4 h-4" />
-                          Forecast
-                        </span>
-                        <span className="inline-flex items-center justify-center gap-1.5 px-4 h-10 text-xs sm:text-sm font-semibold text-white bg-[#FF5500] rounded-xl whitespace-nowrap">
-                          <Plus className="w-4 h-4" />
-                          Log
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* SHARED-ELEMENT MORPH LAYER: Compact Week Calendar <-> Detailed Week Calendar */}
-              <div
-                ref={morphWeekRef}
-                aria-hidden="true"
-                className="pointer-events-none select-none absolute top-0 left-0 z-[25] overflow-hidden origin-top-left"
-                style={{
-                  opacity: 0,
-                  contain: 'layout style paint',
-                  willChange: 'transform, opacity',
-                }}
-              >
-                <WeeklyCalendarStrip
-                  variant="morph"
-                  totalsRef={morphWeekTotalsRef}
-                  accounts={accounts}
-                  entries={entries}
-                  currency={currency}
-                  selectedAccountId={selectedAccountId}
-                  onSelectDate={(iso) => setSelectedCalendarDate(iso)}
-                />
-              </div>
-
               {/* PINNED SHRINKING ORANGE HEADER (50% Cover -> Compact Top Header Bar) */}
               <div
                 ref={coverHeaderShellRef}
-                className="absolute inset-x-0 top-0 h-[50%] bg-[#FF5500] flex flex-col overflow-hidden z-20"
+                className="absolute inset-x-0 top-0 h-[50%] flex flex-col overflow-visible z-20"
                 style={{ willChange: 'transform' }}
               >
-                {/* Burnt-orange gradient overlay that softens to solid #FF5500 in header mode */}
+                {/* Solid orange top skirt welded above header so pulling down NEVER exposes a black notification bar gap */}
                 <div
-                  ref={coverHeaderTintRef}
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FF5500] to-[#E64300] z-0"
-                  style={{ willChange: 'opacity' }}
+                  className="pointer-events-none absolute inset-x-0 -top-44 h-48 bg-[#FF5500] z-0"
                 />
-
-                {/* Faceless editorial illustration + lightweight edge fades (zero CSS mask-image lag) */}
-                <div
-                  ref={coverArtLayerRef}
-                  aria-hidden="true"
-                  className="pointer-events-none select-none absolute inset-0 z-0"
-                  style={{ contain: 'layout style paint', willChange: 'opacity, transform' }}
-                >
-                  <div className="absolute inset-x-0 bottom-0 h-[97%]">
-                    <img
-                      src={coverIllustration}
-                      alt=""
-                      className="w-full h-full object-cover object-[42%_12%] sm:object-contain sm:object-bottom sm:translate-x-[4%]"
-                    />
+                {/* Clipped inner orange canvas for illustration & burnt-orange gradient */}
+                <div className="absolute inset-0 bg-[#FF5500] overflow-hidden z-0">
+                  <div
+                    ref={coverHeaderTintRef}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FF5500] to-[#E64300]"
+                    style={{ willChange: 'opacity' }}
+                  />
+                  <div
+                    ref={coverArtLayerRef}
+                    aria-hidden="true"
+                    className="pointer-events-none select-none absolute inset-0"
+                    style={{ contain: 'layout style paint', willChange: 'opacity' }}
+                  >
+                    <div className="absolute inset-x-0 bottom-0 h-[97%]">
+                      <img
+                        src={coverIllustration}
+                        alt=""
+                        className="w-full h-full object-cover object-[42%_12%] sm:object-contain sm:object-bottom sm:translate-x-[4%]"
+                      />
+                    </div>
+                    <div className="pointer-events-none absolute inset-x-0 top-0 h-[16%] bg-gradient-to-b from-[#FF5500] via-[#FF5500]/65 to-transparent" />
+                    <div className="hidden sm:block pointer-events-none absolute inset-y-0 left-0 w-[14%] bg-gradient-to-r from-[#FF5500] to-transparent" />
+                    <div className="hidden sm:block pointer-events-none absolute inset-y-0 right-0 w-[14%] bg-gradient-to-l from-[#FF5500] to-transparent" />
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-[#2B130B]/48 via-[#2B130B]/14 to-transparent" />
                   </div>
-                  {/* Soft top orange fade merging seamlessly into notification bar */}
-                  <div className="pointer-events-none absolute inset-x-0 top-0 h-[16%] bg-gradient-to-b from-[#FF5500] via-[#FF5500]/65 to-transparent" />
-                  {/* Lightweight side fades for wide desktop screens */}
-                  <div className="hidden sm:block pointer-events-none absolute inset-y-0 left-0 w-[14%] bg-gradient-to-r from-[#FF5500] to-transparent" />
-                  <div className="hidden sm:block pointer-events-none absolute inset-y-0 right-0 w-[14%] bg-gradient-to-l from-[#FF5500] to-transparent" />
-                  {/* Subtle bottom dark-espresso tint for crisp white logo legibility over the figure */}
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-[#2B130B]/48 via-[#2B130B]/14 to-transparent" />
                 </div>
 
                 {/* Top Bar (counter-translates so controls remain pinned at top: 0) */}
@@ -2490,7 +2147,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                   ref={coverLogoBtnRef}
                   type="button"
                   onClick={() => setHomeMode('expanded')}
-                  className="relative z-10 flex-1 min-h-0 w-full overflow-hidden hover:bg-[#2B130B]/8 active:bg-[#2B130B]/15 transition-colors flex flex-col items-start justify-end px-5 sm:px-10 pb-4 sm:pb-7 text-left cursor-pointer select-none"
+                  className="relative z-10 flex-1 min-h-0 w-full overflow-hidden flex flex-col items-start justify-end px-5 sm:px-10 pb-4 sm:pb-7 text-left cursor-pointer select-none outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent]"
                 >
                   <div
                     ref={coverLogoAnchorRef}
@@ -2525,10 +2182,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                 }}
               >
                 {/* MIDDLE 1/4: Horizontally scrollable card (Default = Budget, Swipe Right = Total) */}
-                <div
-                  ref={coverCardAnchorRef}
-                  className="flex-1 min-h-0 w-full flex flex-col justify-center overflow-hidden"
-                >
+                <div className="flex-1 min-h-0 w-full flex flex-col justify-center overflow-hidden">
                     {dataError && (
                       <div className="mx-4 sm:mx-10 mt-1.5 bg-red-50 border border-red-200 rounded-lg px-3 py-1 text-[11px] text-red-800 truncate shrink-0">
                         {dataError.toLowerCase().includes('quota exceeded')
@@ -2839,10 +2493,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                     </div>
 
                     {/* BOTTOM 1/4: Compact Current Week Calendar (Red / Green overview, borderless) */}
-                    <div
-                      ref={coverWeekAnchorRef}
-                      className="flex-1 min-h-0 w-full overflow-hidden"
-                    >
+                    <div className="flex-1 min-h-0 w-full overflow-hidden">
                       <WeeklyCalendarStrip
                         variant="compact"
                         accounts={accounts}
@@ -2854,11 +2505,11 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                     </div>
                   </section>
 
-              {/* RESTING EXPANDED DASHBOARD LAYER (shares top pinned shrinking orange header) */}
+              {/* RESTING EXPANDED DASHBOARD LAYER (welded directly beneath orange header) */}
               <div
                 ref={homeExpandedLayerRef}
                 className="absolute inset-0 flex flex-col overflow-hidden bg-[#F6F7F9] z-10"
-                style={{ opacity: 0, pointerEvents: 'none', willChange: 'opacity' }}
+                style={{ opacity: 0, pointerEvents: 'none', willChange: 'transform, opacity' }}
               >
                 {/* Exact header height spacer so scrollable dashboard starts cleanly below pinned orange header */}
                 <div
@@ -2929,10 +2580,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                       </section>
                     ) : (
                       <>
-                        <section
-                          ref={homeCardAnchorRef}
-                          className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 lg:p-7"
-                        >
+                        <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 lg:p-7">
                           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 sm:gap-6">
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
@@ -3068,50 +2716,42 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                           )}
                         </section>
 
-                        <div ref={homeWeekAnchorRef}>
-                          <WeeklyCalendarStrip
-                            variant="detailed"
+                        <WeeklyCalendarStrip
+                          variant="detailed"
+                          accounts={accounts}
+                          entries={entries}
+                          currency={currency}
+                          selectedAccountId={selectedAccountId}
+                          onSelectDate={(iso) => setSelectedCalendarDate(iso)}
+                        />
+
+                        <AccountsCarousel
+                          accounts={accounts}
+                          entries={entries}
+                          currency={currency}
+                          selectedAccountId={selectedAccountId}
+                          onOpenPopup={openAccountsPopup}
+                          onToggleInclude={handleToggleInclude}
+                          onAddAccount={openAddAccount}
+                        />
+
+                        <Suspense fallback={<PanelSkeleton heightClass="h-56" />}>
+                          <LedgerTable
                             accounts={accounts}
                             entries={entries}
                             currency={currency}
                             selectedAccountId={selectedAccountId}
-                            onSelectDate={(iso) => setSelectedCalendarDate(iso)}
+                            onEditEntry={openEditEntry}
+                            onDeleteEntry={handleDeleteEntry}
+                            onClearAccountFilter={clearAccountFilter}
+                            maxEntries={5}
+                            onViewAll={() => {
+                              setAnalyticsView('activity');
+                              setActivityView('entries');
+                              handleNavTabSelect('analytics');
+                            }}
                           />
-                        </div>
-
-                        <div
-                          ref={homeLowerContentRef}
-                          className="space-y-3"
-                          style={{ willChange: 'opacity, transform' }}
-                        >
-                          <AccountsCarousel
-                            accounts={accounts}
-                            entries={entries}
-                            currency={currency}
-                            selectedAccountId={selectedAccountId}
-                            onOpenPopup={openAccountsPopup}
-                            onToggleInclude={handleToggleInclude}
-                            onAddAccount={openAddAccount}
-                          />
-
-                          <Suspense fallback={<PanelSkeleton heightClass="h-56" />}>
-                            <LedgerTable
-                              accounts={accounts}
-                              entries={entries}
-                              currency={currency}
-                              selectedAccountId={selectedAccountId}
-                              onEditEntry={openEditEntry}
-                              onDeleteEntry={handleDeleteEntry}
-                              onClearAccountFilter={clearAccountFilter}
-                              maxEntries={5}
-                              onViewAll={() => {
-                                setAnalyticsView('activity');
-                                setActivityView('entries');
-                                handleNavTabSelect('analytics');
-                              }}
-                            />
-                          </Suspense>
-                        </div>
+                        </Suspense>
                       </>
                     )}
                     </div>
