@@ -49,6 +49,7 @@ import {
   queueDeleteEntryAndRevertBalance,
   queueEditEntry,
   queueLogEntry,
+  queueTransfer,
   resetAllUserData,
   seedSampleBudgetData,
   setBudgetStatus,
@@ -66,8 +67,10 @@ import {
   type LoggedEntryResult,
   type SaveBudgetInput,
   type SetBalanceDirectInput,
+  type TransferInput,
   type UpdateAccountInput,
 } from './lib/budgetService';
+import { addDaysIso, diffDaysIso } from './lib/financeInsights';
 import {
   computeAccountMetrics,
   computeBudgetProgress,
@@ -117,6 +120,10 @@ const SpendingCalendar = lazy(() =>
 const DaySpendingModal = lazy(() =>
   import('./components/DaySpendingModal').then((m) => ({ default: m.DaySpendingModal })),
 );
+const loadCashflowInsightsCard = () =>
+  import('./components/CashflowInsightsCard').then((m) => ({
+    default: m.CashflowInsightsCard,
+  }));
 const loadAccountsDistributionCard = () =>
   import('./components/AccountsDistributionCard').then((m) => ({
     default: m.AccountsDistributionCard,
@@ -134,6 +141,7 @@ const loadBudgetHistoryPanel = () =>
 const loadSettingsPanel = () =>
   import('./components/SettingsPanel').then((m) => ({ default: m.SettingsPanel }));
 
+const CashflowInsightsCard = lazy(loadCashflowInsightsCard);
 const AccountsDistributionCard = lazy(loadAccountsDistributionCard);
 const WeeklyAnalyticsPanel = lazy(loadWeeklyAnalyticsPanel);
 const ChartsPanel = lazy(loadChartsPanel);
@@ -150,6 +158,7 @@ const SettingsPanel = lazy(loadSettingsPanel);
 
 function preloadNavTab(tab: NavTab): void {
   if (tab === 'analytics') {
+    void loadCashflowInsightsCard();
     void loadAccountsDistributionCard();
     void loadWeeklyAnalyticsPanel();
     void loadChartsPanel();
@@ -241,6 +250,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [logDefaultAccountId, setLogDefaultAccountId] = useState<string | null>(null);
   const [logDefaultDate, setLogDefaultDate] = useState<string | null>(null);
+  const [logDefaultKind, setLogDefaultKind] = useState<'purchase' | 'income' | 'transfer' | 'balance'>('purchase');
   const [editingEntry, setEditingEntry] = useState<LedgerEntry | null>(null);
 
   const [adjustAccount, setAdjustAccount] = useState<Account | null>(null);
@@ -1547,6 +1557,65 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     });
   };
 
+  const handleTransfer = async (input: TransferInput) => {
+    if (!uid) return;
+    const fromAccount = accounts.find((a) => a.id === input.fromAccountId);
+    const toAccount = accounts.find((a) => a.id === input.toAccountId);
+    if (!fromAccount || !toAccount) {
+      throw new Error('Selected accounts no longer exist.');
+    }
+
+    const { outEntry, inEntry, commit } = queueTransfer(uid, input, fromAccount, toAccount);
+    const outOptimistic: LedgerEntry = {
+      ...outEntry,
+      userId: uid,
+      createdAt: null as unknown as LedgerEntry['createdAt'],
+    };
+    const inOptimistic: LedgerEntry = {
+      ...inEntry,
+      userId: uid,
+      createdAt: null as unknown as LedgerEntry['createdAt'],
+    };
+
+    setAccounts((prev) =>
+      prev.map((a) => {
+        if (a.id === fromAccount.id) {
+          return { ...a, currentBalance: outEntry.resultingBalance };
+        }
+        if (a.id === toAccount.id) {
+          return { ...a, currentBalance: inEntry.resultingBalance };
+        }
+        return a;
+      }),
+    );
+
+    setEntries((prev) => {
+      const next = [
+        inOptimistic,
+        outOptimistic,
+        ...prev.filter((e) => e.id !== inOptimistic.id && e.id !== outOptimistic.id),
+      ];
+      next.sort((a, b) => {
+        const cmp = b.entryDate.localeCompare(a.entryDate);
+        if (cmp !== 0) return cmp;
+        const aNew = a.id === inOptimistic.id || a.id === outOptimistic.id;
+        const bNew = b.id === inOptimistic.id || b.id === outOptimistic.id;
+        if (aNew && !bNew) return -1;
+        if (!aNew && bNew) return 1;
+        return (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
+      });
+      return next;
+    });
+
+    void commit.catch((err) => {
+      setEntries((prev) =>
+        prev.filter((e) => e.id !== outOptimistic.id && e.id !== inOptimistic.id),
+      );
+      setDataError(err instanceof Error ? err.message : 'Could not complete transfer.');
+      setResyncNonce((n) => n + 1);
+    });
+  };
+
   const handleUndoLastSaved = async () => {
     if (!uid || !lastSavedToast) return;
     const target = lastSavedToast;
@@ -1779,6 +1848,32 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     setBudgetModalOpen(true);
   };
 
+  const handleDuplicateBudget = async (budget: TimeBudget) => {
+    if (!uid) return;
+    const spanDays = Math.max(1, diffDaysIso(budget.startDate, budget.endDate) + 1);
+    let nextStart = addDaysIso(budget.endDate, 1);
+    let nextEnd = addDaysIso(nextStart, spanDays - 1);
+
+    // If the budget spans roughly a calendar month (27–32 days), align to the next full month
+    if (spanDays >= 27 && spanDays <= 32) {
+      const [y, m] = budget.startDate.split('-').map(Number);
+      const startDt = new Date(y, (m || 1), 1);
+      const endDt = new Date(startDt.getFullYear(), startDt.getMonth() + 1, 0);
+      nextStart = `${startDt.getFullYear()}-${String(startDt.getMonth() + 1).padStart(2, '0')}-01`;
+      nextEnd = `${endDt.getFullYear()}-${String(endDt.getMonth() + 1).padStart(2, '0')}-${String(endDt.getDate()).padStart(2, '0')}`;
+    }
+
+    const baseName = budget.name.replace(/\s*\(next\)$/i, '').slice(0, 50);
+    await createBudget(uid, {
+      name: baseName,
+      amount: budget.amount,
+      startDate: nextStart,
+      endDate: nextEnd,
+      accountId: budget.accountId,
+      status: 'active',
+    });
+  };
+
   const openForecast = (budget?: TimeBudget | null) => {
     setForecastBudget(budget ?? mostRecentBudget ?? null);
     setForecastOpen(true);
@@ -1786,6 +1881,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
   const openLogPurchase = (accountId?: string, dateIso?: string | null) => {
     setEditingEntry(null);
+    setLogDefaultKind('purchase');
     const budgetScopedAcc =
       activeBudget &&
       activeBudget.accountId !== 'all' &&
@@ -1802,12 +1898,40 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     setLogModalOpen(true);
   };
 
+  const openTransfer = () => {
+    if (accounts.length < 2) return;
+    setEditingEntry(null);
+    setLogDefaultKind('transfer');
+    setLogDefaultAccountId(
+      selectedAccountId !== 'all' ? selectedAccountId : accounts[0]?.id ?? null,
+    );
+    setLogDefaultDate(null);
+    setLogModalOpen(true);
+  };
+
   const openEditEntry = useCallback((entry: LedgerEntry) => {
     setEditingEntry(entry);
+    setLogDefaultKind(entry.kind === 'income' ? 'income' : 'purchase');
     setLogDefaultAccountId(entry.accountId);
     setLogDefaultDate(entry.entryDate);
     setLogModalOpen(true);
   }, []);
+
+  // Desktop keyboard shortcut: press 'n' or '+' outside inputs to open Quick Log
+  useEffect(() => {
+    if (!uid || accounts.length === 0 || anyModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (e.key === 'n' || e.key === '+') {
+        e.preventDefault();
+        openLogPurchase();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [uid, accounts.length, anyModalOpen, selectedAccountId, activeBudget]);
 
   const openAccountsPopup = (initialAccountId: string | null = null) => {
     setAccountsPopupInitialId(initialAccountId);
@@ -2859,6 +2983,11 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                     onLinkGoogle={handleLinkGoogle}
                     onSignOut={handleSignOut}
                     onResetAllData={handleResetAllData}
+                    accounts={accounts}
+                    entries={entries}
+                    budgets={budgets}
+                    hideTotal={hideTotal}
+                    onToggleHideTotal={toggleHideTotal}
                   />
                 </Suspense>
               ) : accounts.length === 0 ? (
@@ -2935,6 +3064,16 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
                       {analyticsView === 'overview' ? (
                         <div key="analytics-overview" className="ll-view space-y-3.5">
+                          <Suspense fallback={<PanelSkeleton heightClass="h-64" />}>
+                            <CashflowInsightsCard
+                              accounts={accounts}
+                              entries={entries}
+                              currency={currency}
+                              selectedAccountId={selectedAccountId}
+                              activeBudget={activeBudget}
+                              activeBudgetProgress={activeBudgetProgress}
+                            />
+                          </Suspense>
                           <Suspense fallback={<PanelSkeleton heightClass="h-64" />}>
                             <AccountsDistributionCard
                               accounts={accounts}
@@ -3025,6 +3164,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                   budgetBehavior={budgetBehavior}
                                   onAddBudget={openAddBudget}
                                   onEditBudget={openEditBudget}
+                                  onDuplicateBudget={(b) => void handleDuplicateBudget(b)}
                                   onForecast={(b) => openForecast(b)}
                                   onSetStatus={handleSetBudgetStatus}
                                   onDeleteBudget={handleDeleteBudget}
@@ -3052,6 +3192,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                         onDeleteAccount={handleDeleteAccount}
                         onEditEntry={openEditEntry}
                         onDeleteEntry={handleDeleteEntry}
+                        onTransfer={openTransfer}
                       />
                     </Suspense>
                   )}
@@ -3276,6 +3417,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             accounts={accounts}
             entries={entries}
             defaultAccountId={logDefaultAccountId}
+            defaultKind={logDefaultKind}
             defaultDate={logDefaultDate}
             editingEntry={editingEntry}
             activeBudget={activeBudget}
@@ -3286,6 +3428,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
               setEditingEntry(null);
             }}
             onSubmit={handleLogEntry}
+            onTransfer={handleTransfer}
             onUpdateEntry={handleEditEntry}
             onDeleteEntry={handleDeleteEntry}
             onSetBalance={handleDirectBalance}

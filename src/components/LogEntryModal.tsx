@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  ArrowLeftRight,
   Calendar,
   ChevronDown,
+  Copy,
   RotateCcw,
   Search,
   Sparkles,
@@ -42,10 +44,15 @@ import {
   shiftIsoDate,
   type RecentPreset,
 } from '../lib/quickLog';
-import type { EditEntryInput, LogEntryInput, SetBalanceDirectInput } from '../lib/budgetService';
+import type {
+  EditEntryInput,
+  LogEntryInput,
+  SetBalanceDirectInput,
+  TransferInput,
+} from '../lib/budgetService';
 import { useSheetSwipe } from '../hooks/useSheetSwipe';
 
-export type LogModalMode = 'purchase' | 'income' | 'balance';
+export type LogModalMode = 'purchase' | 'income' | 'transfer' | 'balance';
 type OptionPanel = 'account' | 'category' | 'note' | 'date' | 'quick' | null;
 
 interface LogEntryModalProps {
@@ -65,6 +72,7 @@ interface LogEntryModalProps {
   onUpdateEntry?: (entry: LedgerEntry, input: EditEntryInput) => Promise<void>;
   onDeleteEntry?: (entry: LedgerEntry) => Promise<void>;
   onSetBalance: (input: SetBalanceDirectInput) => Promise<void>;
+  onTransfer?: (input: TransferInput) => Promise<void>;
 }
 
 function defaultAffectForMode(
@@ -73,6 +81,7 @@ function defaultAffectForMode(
 ): boolean {
   if (mode === 'purchase') return true;
   if (mode === 'income') return behavior.incomeRestoresBudget;
+  if (mode === 'transfer') return false;
   return behavior.adjustmentsAffectBudget;
 }
 
@@ -93,10 +102,12 @@ export function LogEntryModal({
   onUpdateEntry,
   onDeleteEntry,
   onSetBalance,
+  onTransfer,
 }: LogEntryModalProps) {
   const [mode, setMode] = useState<LogModalMode>(defaultKind);
   const [adjustmentSign, setAdjustmentSign] = useState<'decrease' | 'increase'>('decrease');
   const [accountId, setAccountId] = useState('');
+  const [toAccountId, setToAccountId] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<string>('Groceries');
   const [categoryManuallyPicked, setCategoryManuallyPicked] = useState(false);
@@ -124,14 +135,17 @@ export function LogEntryModal({
   const txKind: 'purchase' | 'income' = mode === 'income' ? 'income' : 'purchase';
 
   const sortedCategories = useMemo(
-    () => (mode === 'balance' ? [] : getSortedCategories(txKind, entries)),
+    () => (mode === 'balance' || mode === 'transfer' ? [] : getSortedCategories(txKind, entries)),
     [mode, txKind, entries],
   );
 
   const validAccountIds = useMemo(() => new Set(accounts.map((a) => a.id)), [accounts]);
 
   const recentPresets = useMemo(
-    () => (mode === 'balance' ? [] : getRecentPresets(entries, txKind, validAccountIds, 4)),
+    () =>
+      mode === 'balance' || mode === 'transfer'
+        ? []
+        : getRecentPresets(entries, txKind, validAccountIds, 4),
     [mode, entries, txKind, validAccountIds],
   );
 
@@ -199,6 +213,8 @@ export function LogEntryModal({
             ? remembered
             : accounts[0]?.id ?? '';
     setAccountId(chosenId);
+    const fallbackTo = accounts.find((a) => a.id !== chosenId)?.id ?? '';
+    setToAccountId(fallbackTo);
 
     if (defaultKind === 'balance') {
       const acc = accounts.find((a) => a.id === chosenId);
@@ -239,6 +255,8 @@ export function LogEntryModal({
   if (!open) return null;
 
   const selectedAccount = accounts.find((a) => a.id === accountId) ?? null;
+  const toAccount = accounts.find((a) => a.id === toAccountId) ?? null;
+  const canTransfer = Boolean(onTransfer) && accounts.length >= 2;
   const parsedAmount = Number(amount);
   const hasValidTxAmount = Number.isFinite(parsedAmount) && parsedAmount > 0;
   const hasValidAdjustmentAmount =
@@ -271,9 +289,20 @@ export function LogEntryModal({
         ? hasValidBalance
           ? parsedAmount
           : selectedAccount?.currentBalance ?? 0
-        : selectedAccount && hasValidTxAmount
-          ? selectedAccount.currentBalance + (mode === 'purchase' ? -parsedAmount : parsedAmount)
-          : selectedAccount?.currentBalance ?? 0;
+        : mode === 'transfer'
+          ? selectedAccount && hasValidTxAmount
+            ? roundMoney(selectedAccount.currentBalance - parsedAmount)
+            : selectedAccount?.currentBalance ?? 0
+          : selectedAccount && hasValidTxAmount
+            ? selectedAccount.currentBalance + (mode === 'purchase' ? -parsedAmount : parsedAmount)
+            : selectedAccount?.currentBalance ?? 0;
+
+  const projectedToBalance =
+    mode === 'transfer' && toAccount
+      ? hasValidTxAmount
+        ? roundMoney(toAccount.currentBalance + parsedAmount)
+        : toAccount.currentBalance
+      : 0;
 
   const entryInBudgetWindow =
     Boolean(activeBudget) &&
@@ -330,6 +359,15 @@ export function LogEntryModal({
       }, 20);
       return;
     }
+    if (nextMode === 'transfer') {
+      if (openPanel === 'category') setOpenPanel(null);
+      if (mode === 'balance') setAmount('');
+      if (!toAccountId || toAccountId === accountId) {
+        const alt = accounts.find((a) => a.id !== accountId);
+        if (alt) setToAccountId(alt.id);
+      }
+      return;
+    }
     if (mode === 'balance') {
       setAmount('');
     }
@@ -351,13 +389,22 @@ export function LogEntryModal({
     if (mode === 'balance') {
       const acc = accounts.find((a) => a.id === nextId);
       setAmount(acc ? String(acc.currentBalance) : '');
+    } else if (mode === 'transfer' && nextId === toAccountId) {
+      const alt = accounts.find((a) => a.id !== nextId);
+      if (alt) setToAccountId(alt.id);
     }
     setOpenPanel(null);
   };
 
+  const handleSwapTransferAccounts = () => {
+    if (!toAccountId) return;
+    setAccountId(toAccountId);
+    setToAccountId(accountId);
+  };
+
   const handleNoteChange = (nextNote: string) => {
     setNote(nextNote);
-    if (mode === 'balance' || categoryManuallyPicked) return;
+    if (mode === 'balance' || mode === 'transfer' || categoryManuallyPicked) return;
     const guess = guessCategory(nextNote, txKind, entries);
     if (guess) {
       setCategory(guess);
@@ -372,6 +419,16 @@ export function LogEntryModal({
     const next = Number.isFinite(current) && current > 0 ? roundMoney(current + delta) : delta;
     setAmount(String(next));
     setError(null);
+  };
+
+  const handleTransformAmount = (fn: (val: number) => number) => {
+    const current = Number(amount);
+    if (!Number.isFinite(current) || current <= 0) return;
+    const next = roundMoney(fn(current));
+    if (next > 0) {
+      setAmount(String(next));
+      setError(null);
+    }
   };
 
   const handleApplyPreset = (preset: RecentPreset) => {
@@ -465,6 +522,35 @@ export function LogEntryModal({
       return;
     }
 
+    if (mode === 'transfer' && onTransfer) {
+      if (!hasValidTxAmount) {
+        setError('Enter a transfer amount.');
+        amountInputRef.current?.focus();
+        return;
+      }
+      if (!toAccountId || toAccountId === accountId) {
+        setError('Choose a different destination account.');
+        return;
+      }
+      setSaving(true);
+      try {
+        setLastUsedAccountId(accountId);
+        await onTransfer({
+          fromAccountId: accountId,
+          toAccountId,
+          amount: parsedAmount,
+          note: note.trim(),
+          entryDate,
+        });
+        onClose();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not complete transfer.');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     if (!hasValidTxAmount) {
       setError('Enter an amount.');
       amountInputRef.current?.focus();
@@ -475,7 +561,7 @@ export function LogEntryModal({
       setLastUsedAccountId(accountId);
       await onSubmit({
         accountId,
-        kind: mode,
+        kind: mode === 'income' ? 'income' : 'purchase',
         amount: parsedAmount,
         category,
         note: note.trim(),
@@ -485,6 +571,28 @@ export function LogEntryModal({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save entry.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDuplicateCurrent = async () => {
+    if (!editingEntry || editingEntry.kind === 'adjustment' || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onSubmit({
+        accountId: editingEntry.accountId,
+        kind: editingEntry.kind,
+        amount: Math.abs(editingEntry.amount),
+        category: editingEntry.category || 'Other',
+        note: editingEntry.note || '',
+        entryDate: todayIso,
+        affectsBudget: doesEntryAffectBudget(editingEntry, budgetBehavior),
+      });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not duplicate entry.');
     } finally {
       setSaving(false);
     }
@@ -569,11 +677,18 @@ export function LogEntryModal({
                     { id: 'purchase', label: 'Spent' },
                     { id: 'income', label: 'Received' },
                   ] as const)
-                : ([
-                    { id: 'purchase', label: 'Spent' },
-                    { id: 'income', label: 'Received' },
-                    { id: 'balance', label: 'Balance' },
-                  ] as const)
+                : canTransfer
+                  ? ([
+                      { id: 'purchase', label: 'Spent' },
+                      { id: 'income', label: 'Received' },
+                      { id: 'transfer', label: 'Transfer' },
+                      { id: 'balance', label: 'Balance' },
+                    ] as const)
+                  : ([
+                      { id: 'purchase', label: 'Spent' },
+                      { id: 'income', label: 'Received' },
+                      { id: 'balance', label: 'Balance' },
+                    ] as const)
               ).map(({ id, label }) => (
                 <button
                   key={id}
@@ -601,7 +716,9 @@ export function LogEntryModal({
                 ? 'Log Purchase'
                 : mode === 'income'
                   ? 'Log Income'
-                  : 'Set New Account Balance'}
+                  : mode === 'transfer'
+                    ? 'Transfer Between Accounts'
+                    : 'Set New Account Balance'}
           </h2>
         </div>
 
@@ -631,7 +748,9 @@ export function LogEntryModal({
                       ? '−'
                       : mode === 'income'
                         ? '+'
-                        : ''}
+                        : mode === 'transfer'
+                          ? '⇄'
+                          : ''}
                   {currencySymbol}
                 </span>
                 <input
@@ -680,13 +799,74 @@ export function LogEntryModal({
                         : 'bg-slate-900 hover:bg-slate-800'
                 }`}
               >
-                {saving ? '...' : isEditing ? 'Update' : mode === 'balance' ? 'Set' : 'Save'}
+                {saving
+                  ? '...'
+                  : isEditing
+                    ? 'Update'
+                    : mode === 'balance'
+                      ? 'Set'
+                      : mode === 'transfer'
+                        ? 'Move'
+                        : 'Save'}
               </button>
             </div>
 
+            {/* Compact Transfer From -> To Picker */}
+            {mode === 'transfer' && !isEditing && (
+              <div className="flex items-center gap-1.5 pt-0.5">
+                <select
+                  aria-label="From account"
+                  value={accountId}
+                  onChange={(e) => handleAccountSelect(e.target.value)}
+                  className="flex-1 min-w-0 px-2.5 h-9 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                >
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      From: {acc.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleSwapTransferAccounts}
+                  aria-label="Swap transfer accounts"
+                  title="Swap accounts"
+                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                </button>
+                <select
+                  aria-label="To account"
+                  value={toAccountId}
+                  onChange={(e) => setToAccountId(e.target.value)}
+                  className="flex-1 min-w-0 px-2.5 h-9 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                >
+                  {accounts
+                    .filter((a) => a.id !== accountId)
+                    .map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        To: {acc.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
+
             {/* Compact 1-line summary of chosen account/category/balance & active budget */}
             <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-500 px-0.5">
-              {selectedAccount ? (
+              {mode === 'transfer' && selectedAccount && toAccount ? (
+                <span className="truncate">
+                  {selectedAccount.name}:{' '}
+                  <span className="font-semibold text-slate-800">
+                    {formatMoney(projectedBalance, currency, { compact: Math.abs(projectedBalance) >= 100000 })}
+                  </span>
+                  <span className="mx-1.5 text-slate-300">→</span>
+                  {toAccount.name}:{' '}
+                  <span className="font-semibold text-emerald-700">
+                    {formatMoney(projectedToBalance, currency, { compact: Math.abs(projectedToBalance) >= 100000 })}
+                  </span>
+                </span>
+              ) : selectedAccount ? (
                 <span className="truncate">
                   {selectedAccount.name}
                   {mode !== 'balance' && !isEditingAdjustment ? ` · ${category}` : ''}
@@ -708,37 +888,46 @@ export function LogEntryModal({
                 <span>No account</span>
               )}
 
-              {activeBudget && activeBudgetProgress && inBudgetScope && affectsBudget && (
-                <span
-                  className={`shrink-0 font-semibold ${
-                    budgetAfterThis < -0.004 ? 'text-red-700' : 'text-[#C2410C]'
-                  }`}
-                >
-                  {budgetAfterThis < -0.004
-                    ? `${formatMoney(Math.abs(budgetAfterThis), currency, { compact: true })} over`
-                    : `${formatMoney(budgetAfterThis, currency, { compact: true })} left`}
-                </span>
+              {mode === 'transfer' ? (
+                <span className="shrink-0 text-slate-400">No budget impact</span>
+              ) : (
+                activeBudget &&
+                activeBudgetProgress &&
+                inBudgetScope &&
+                affectsBudget && (
+                  <span
+                    className={`shrink-0 font-semibold ${
+                      budgetAfterThis < -0.004 ? 'text-red-700' : 'text-[#C2410C]'
+                    }`}
+                  >
+                    {budgetAfterThis < -0.004
+                      ? `${formatMoney(Math.abs(budgetAfterThis), currency, { compact: true })} over`
+                      : `${formatMoney(budgetAfterThis, currency, { compact: true })} left`}
+                  </span>
+                )
               )}
             </div>
 
             {/* 3. Generic Option Trigger Buttons */}
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5">
-              <button
-                type="button"
-                onClick={() => togglePanel('account')}
-                aria-expanded={openPanel === 'account'}
-                className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 h-8 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
-                  openPanel === 'account'
-                    ? 'bg-[#FF5500] border-[#FF5500] text-white'
-                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                <Wallet className="w-3.5 h-3.5 shrink-0" />
-                <span>Account</span>
-                <ChevronDown className="w-3 h-3 shrink-0 opacity-75" />
-              </button>
+              {mode !== 'transfer' && (
+                <button
+                  type="button"
+                  onClick={() => togglePanel('account')}
+                  aria-expanded={openPanel === 'account'}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 h-8 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
+                    openPanel === 'account'
+                      ? 'bg-[#FF5500] border-[#FF5500] text-white'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <Wallet className="w-3.5 h-3.5 shrink-0" />
+                  <span>Account</span>
+                  <ChevronDown className="w-3 h-3 shrink-0 opacity-75" />
+                </button>
+              )}
 
-              {mode !== 'balance' && !isEditingAdjustment && (
+              {mode !== 'balance' && mode !== 'transfer' && !isEditingAdjustment && (
                 <button
                   type="button"
                   onClick={() => togglePanel('category')}
@@ -804,7 +993,7 @@ export function LogEntryModal({
             </div>
 
             {/* Budget impact switch when an active budget matches or editing */}
-            {(inBudgetScope || isEditing || mode === 'balance') && activeBudget && (
+            {mode !== 'transfer' && (inBudgetScope || isEditing || mode === 'balance') && activeBudget && (
               <button
                 type="button"
                 onClick={() => setAffectsBudget((prev) => !prev)}
@@ -1038,6 +1227,41 @@ export function LogEntryModal({
                     </div>
                   </div>
 
+                  {mode === 'purchase' && hasValidTxAmount && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <p className="text-[10px] font-medium text-slate-500 mb-1">Split bill</p>
+                        <div className="grid grid-cols-3 gap-1">
+                          {[2, 3, 4].map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => handleTransformAmount((v) => v / n)}
+                              className="h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 font-mono text-[11px] font-semibold text-slate-700 cursor-pointer"
+                            >
+                              ÷{n}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-medium text-slate-500 mb-1">Add tip</p>
+                        <div className="grid grid-cols-3 gap-1">
+                          {[10, 15, 20].map((pct) => (
+                            <button
+                              key={pct}
+                              type="button"
+                              onClick={() => handleTransformAmount((v) => v * (1 + pct / 100))}
+                              className="h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#FFF2EB] hover:border-[#FFD0B8] hover:text-[#C2410C] font-mono text-[11px] font-semibold text-slate-700 cursor-pointer"
+                            >
+                              +{pct}%
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {recentPresets.length > 0 && (
                     <div>
                       <p className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 mb-1">
@@ -1097,6 +1321,19 @@ export function LogEntryModal({
                   <Trash2 className="w-4 h-4" />
                 </button>
               )
+            )}
+            {isEditing && editingEntry && editingEntry.kind !== 'adjustment' && (
+              <button
+                type="button"
+                disabled={saving || deleting}
+                onClick={() => void handleDuplicateCurrent()}
+                title="Repeat this entry for today"
+                aria-label="Duplicate entry for today"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 h-11 text-[13px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 rounded-2xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Repeat
+              </button>
             )}
             <button
               type="button"

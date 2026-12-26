@@ -89,11 +89,9 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
     return map;
   }, [entries, scopedIds]);
 
-  const { days, weekRange, weekSpent, weekIncome, weekNet } = useMemo(() => {
+  const { days, weekRange } = useMemo(() => {
     const start = getWeekStart(todayIso);
     const list: DaySummary[] = [];
-    let spent = 0;
-    let income = 0;
 
     for (let i = 0; i < 7; i += 1) {
       const d = new Date(start);
@@ -103,9 +101,6 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
       const daySpent = info?.spent ?? 0;
       const dayIncome = info?.income ?? 0;
       const net = roundMoney(dayIncome - daySpent);
-
-      spent = roundMoney(spent + daySpent);
-      income = roundMoney(income + dayIncome);
 
       list.push({
         iso,
@@ -122,9 +117,6 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
     return {
       days: list,
       weekRange: formatWeekRange(start),
-      weekSpent: spent,
-      weekIncome: income,
-      weekNet: roundMoney(income - spent),
     };
   }, [todayIso, byDay]);
 
@@ -210,29 +202,6 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
           </h2>
           <span className="text-xs font-mono text-slate-500 tabular-nums">
             {weekRange}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2.5 font-mono text-xs tabular-nums">
-          <span className="text-red-600 dark:text-red-400">
-            -{formatMoney(weekSpent, currency, { compact: weekSpent >= 10000 })}
-          </span>
-          <span className="text-emerald-600 dark:text-emerald-400">
-            +{formatMoney(weekIncome, currency, { compact: weekIncome >= 10000 })}
-          </span>
-          <span
-            className={`font-semibold ${
-              weekNet > 0.004
-                ? 'text-emerald-700 dark:text-emerald-400'
-                : weekNet < -0.004
-                  ? 'text-red-700 dark:text-red-400'
-                  : 'text-slate-600 dark:text-white/70'
-            }`}
-          >
-            {formatMoney(weekNet, currency, {
-              signed: Math.abs(weekNet) > 0.004,
-              compact: Math.abs(weekNet) >= 10000,
-            })}
           </span>
         </div>
       </div>

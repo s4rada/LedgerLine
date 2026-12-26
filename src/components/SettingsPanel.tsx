@@ -1,7 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { AlertTriangle, CheckCircle2, LogOut, Moon, Sun, Trash2 } from 'lucide-react';
-import { CURRENCIES, type BudgetBehaviorSettings, type CurrencyCode } from '../types/budget';
+import { AlertTriangle, CheckCircle2, Download, FileJson, LogOut, Moon, Sun, Trash2 } from 'lucide-react';
+import {
+  CURRENCIES,
+  type Account,
+  type BudgetBehaviorSettings,
+  type CurrencyCode,
+  type LedgerEntry,
+  type TimeBudget,
+} from '../types/budget';
 import type { ThemeMode } from '../lib/quickLog';
+import { exportBackupJson, exportEntriesToCsv } from '../lib/financeInsights';
 import { PWAInstallButton } from './PWAInstallButton';
 
 const CURRENCY_LABELS: Record<CurrencyCode, string> = {
@@ -32,6 +40,11 @@ interface SettingsPanelProps {
   onLinkGoogle: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onResetAllData: () => Promise<void>;
+  accounts?: Account[];
+  entries?: LedgerEntry[];
+  budgets?: TimeBudget[];
+  hideTotal?: boolean;
+  onToggleHideTotal?: () => void;
 }
 
 export function SettingsPanel({
@@ -49,6 +62,11 @@ export function SettingsPanel({
   onLinkGoogle,
   onSignOut,
   onResetAllData,
+  accounts = [],
+  entries = [],
+  budgets = [],
+  hideTotal = false,
+  onToggleHideTotal,
 }: SettingsPanelProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [emailInput, setEmailInput] = useState('');
@@ -201,6 +219,31 @@ export function SettingsPanel({
               </button>
             </div>
           </div>
+
+          {onToggleHideTotal && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={hideTotal}
+              onClick={onToggleHideTotal}
+              className="w-full px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-4 text-left hover:bg-slate-50/60 transition-colors cursor-pointer"
+            >
+              <div className="min-w-0">
+                <p className="text-[14px] font-medium text-slate-900">Hide balances</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Mask your main home balance when in public.
+                </p>
+              </div>
+              <span
+                className={`w-[46px] h-[28px] rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                  hideTotal ? 'bg-[#FF5500] justify-end' : 'bg-slate-300 justify-start'
+                }`}
+                aria-hidden="true"
+              >
+                <span className="w-6 h-6 rounded-full bg-white shadow-sm" />
+              </span>
+            </button>
+          )}
         </section>
       </div>
 
@@ -321,18 +364,50 @@ export function SettingsPanel({
         </section>
       </div>
 
-      {/* Danger Zone */}
+      {/* Data Group */}
       <div className="space-y-1.5">
         <h2 className="px-3 text-xs font-medium text-slate-500 uppercase tracking-wider">
           Data
         </h2>
-        <section className="bg-white border border-slate-200/80 rounded-2xl p-4 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <section className="bg-white border border-slate-200/80 rounded-2xl divide-y divide-slate-100 overflow-hidden">
+          <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[14px] font-medium text-red-700">Reset all data</p>
+              <p className="text-[14px] font-medium text-slate-900">Export & Backup</p>
               <p className="text-xs text-slate-500 mt-0.5">
-                Permanently delete all accounts, entries, and budget history.
+                {accounts.length} {accounts.length === 1 ? 'account' : 'accounts'} · {entries.length}{' '}
+                {entries.length === 1 ? 'entry' : 'entries'} · {budgets.length}{' '}
+                {budgets.length === 1 ? 'budget' : 'budgets'}
               </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={entries.length === 0}
+                onClick={() => exportEntriesToCsv(entries, accounts, currency, 'all-activity')}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 text-xs font-medium text-slate-800 bg-slate-100 rounded-full hover:bg-slate-200/70 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                CSV
+              </button>
+              <button
+                type="button"
+                disabled={accounts.length === 0 && entries.length === 0 && budgets.length === 0}
+                onClick={() => exportBackupJson(accounts, entries, budgets, currency)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 text-xs font-medium text-slate-800 bg-slate-100 rounded-full hover:bg-slate-200/70 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <FileJson className="w-3.5 h-3.5" />
+                Backup JSON
+              </button>
+            </div>
+          </div>
+
+          <div className="p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[14px] font-medium text-red-700">Reset all data</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Permanently delete all accounts, entries, and budget history.
+                </p>
             </div>
 
             {!confirmOpen && (
@@ -412,6 +487,7 @@ export function SettingsPanel({
               </div>
             </form>
           )}
+          </div>
         </section>
       </div>
     </div>

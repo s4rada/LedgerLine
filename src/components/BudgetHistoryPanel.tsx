@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Archive, CalendarClock, Pencil, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { Archive, CalendarClock, Copy, Pencil, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import {
   DEFAULT_BUDGET_BEHAVIOR,
   type Account,
@@ -9,6 +9,7 @@ import {
   type TimeBudget,
 } from '../types/budget';
 import { computeBudgetProgress, formatDateRangeShort, formatMoney, todayIsoDate } from '../lib/format';
+import { computeBudgetPace } from '../lib/financeInsights';
 
 interface BudgetHistoryPanelProps {
   budgets: TimeBudget[];
@@ -18,6 +19,7 @@ interface BudgetHistoryPanelProps {
   budgetBehavior?: BudgetBehaviorSettings;
   onAddBudget: () => void;
   onEditBudget: (budget: TimeBudget) => void;
+  onDuplicateBudget?: (budget: TimeBudget) => void;
   onForecast?: (budget: TimeBudget) => void;
   onSetStatus: (budgetId: string, status: 'active' | 'archived') => Promise<void>;
   onDeleteBudget: (budgetId: string) => Promise<void>;
@@ -33,6 +35,7 @@ export function BudgetHistoryPanel({
   budgetBehavior = DEFAULT_BUDGET_BEHAVIOR,
   onAddBudget,
   onEditBudget,
+  onDuplicateBudget,
   onForecast,
   onSetStatus,
   onDeleteBudget,
@@ -51,10 +54,14 @@ export function BudgetHistoryPanel({
 
   const enriched = useMemo(
     () =>
-      budgets.map((budget) => ({
-        budget,
-        progress: computeBudgetProgress(budget, accounts, entries, todayIso, budgetBehavior),
-      })),
+      budgets.map((budget) => {
+        const progress = computeBudgetProgress(budget, accounts, entries, todayIso, budgetBehavior);
+        return {
+          budget,
+          progress,
+          pace: computeBudgetPace(budget, progress, todayIso),
+        };
+      }),
     [budgets, accounts, entries, todayIso, budgetBehavior],
   );
 
@@ -159,7 +166,7 @@ export function BudgetHistoryPanel({
         </div>
       ) : (
         <div className="divide-y divide-slate-100">
-          {filtered.map(({ budget, progress }) => {
+          {filtered.map(({ budget, progress, pace }) => {
             const scopeName =
               budget.accountId === 'all'
                 ? 'All included'
@@ -228,19 +235,57 @@ export function BudgetHistoryPanel({
                 </div>
 
                 <div className="mt-1.5 flex items-center justify-between gap-2">
-                  <div className="flex-1 flex items-center gap-2 min-w-0">
-                    <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-[width,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                        style={{
-                          width: `${Math.min(100, Math.max(0, progress.pctUsed))}%`,
-                          backgroundColor: barColor,
-                        }}
-                      />
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="relative flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-[width,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          style={{
+                            width: `${Math.min(100, Math.max(0, progress.pctUsed))}%`,
+                            backgroundColor: barColor,
+                          }}
+                        />
+                        {pace.status !== 'done' &&
+                          pace.status !== 'upcoming' &&
+                          pace.elapsedPct > 1 &&
+                          pace.elapsedPct < 99 && (
+                            <div
+                              className="absolute top-0 bottom-0 w-0.5 bg-slate-900/65 pointer-events-none"
+                              style={{ left: `${pace.elapsedPct}%` }}
+                              title={`Elapsed: ${Math.round(pace.elapsedPct)}%`}
+                              aria-hidden="true"
+                            />
+                          )}
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+                        {progress.pctUsed.toFixed(0)}%
+                      </span>
                     </div>
-                    <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
-                      {progress.pctUsed.toFixed(0)}%
-                    </span>
+                    {(pace.status === 'on-track' || pace.status === 'fast' || pace.status === 'under' || pace.status === 'over') && (
+                      <p className="text-[10px] text-slate-500 flex flex-wrap items-center gap-x-1.5">
+                        <span
+                          className={
+                            pace.status === 'over'
+                              ? 'text-red-700 font-medium'
+                              : pace.status === 'fast'
+                                ? 'text-amber-700 font-medium'
+                                : pace.status === 'under'
+                                  ? 'text-emerald-700 font-medium'
+                                  : 'text-slate-600 font-medium'
+                          }
+                        >
+                          {pace.label}
+                        </span>
+                        {pace.dailyAllowance > 0 && (
+                          <>
+                            <span className="text-slate-300" aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums">
+                              {formatMoney(pace.dailyAllowance, currency)}/day safe
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
@@ -253,6 +298,17 @@ export function BudgetHistoryPanel({
                         className="p-1.5 text-[#FF5500] hover:bg-[#FFF2EB] rounded-md transition-colors cursor-pointer"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {onDuplicateBudget && (
+                      <button
+                        type="button"
+                        onClick={() => onDuplicateBudget(budget)}
+                        aria-label={`Roll over ${budget.name}`}
+                        title="Roll over to next period"
+                        className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
                       </button>
                     )}
                     <button

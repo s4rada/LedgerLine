@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownRight,
+  ArrowLeftRight,
   ArrowUpRight,
   Check,
   CheckCircle2,
@@ -22,6 +23,7 @@ import {
   type LedgerEntry,
 } from '../types/budget';
 import { computeAccountMetrics, formatMoney, formatPercent, isAccountIncluded } from '../lib/format';
+import { computeNetWorthSummary } from '../lib/financeInsights';
 import { AccountDebitDetail } from './AccountDebitDetail';
 import { runNovaCircleReveal } from '../lib/novaReveal';
 
@@ -38,6 +40,7 @@ interface ThresholdOverviewProps {
   onDeleteAccount: (accountId: string) => Promise<void>;
   onEditEntry?: (entry: LedgerEntry) => void;
   onDeleteEntry?: (entry: LedgerEntry) => Promise<void>;
+  onTransfer?: () => void;
 }
 
 export const ThresholdOverview = memo(function ThresholdOverview({
@@ -53,6 +56,7 @@ export const ThresholdOverview = memo(function ThresholdOverview({
   onDeleteAccount,
   onEditEntry,
   onDeleteEntry,
+  onTransfer,
 }: ThresholdOverviewProps) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -284,6 +288,8 @@ export const ThresholdOverview = memo(function ThresholdOverview({
     return map;
   }, [entries]);
 
+  const netWorth = useMemo(() => computeNetWorthSummary(accounts), [accounts]);
+
   const filteredAccounts = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return accounts;
@@ -323,10 +329,79 @@ export const ThresholdOverview = memo(function ThresholdOverview({
             Tap any account for its card & activity, or tap its balance to adjust.
           </p>
         </div>
-        <span className="text-xs text-slate-500 tabular-nums font-mono">
-          {accounts.length} {accounts.length === 1 ? 'account' : 'accounts'}
-        </span>
+        <div className="flex items-center gap-2">
+          {onTransfer && accounts.length >= 2 && (
+            <button
+              type="button"
+              onClick={onTransfer}
+              className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-xs font-semibold text-[#C2410C] bg-[#FFF2EB] hover:bg-[#FFE5D6] transition-colors cursor-pointer"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5 text-[#FF5500]" />
+              Transfer
+            </button>
+          )}
+          <span className="text-xs text-slate-500 tabular-nums font-mono">
+            {accounts.length} {accounts.length === 1 ? 'account' : 'accounts'}
+          </span>
+        </div>
       </div>
+
+      {accounts.length > 0 && (
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 space-y-3">
+          <div className="grid grid-cols-3 gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] text-slate-500 mb-0.5 truncate">Assets</p>
+              <p className="font-mono text-sm sm:text-base font-semibold text-emerald-700 tabular-nums truncate">
+                {formatMoney(netWorth.assets, currency, { compact: netWorth.assets >= 1_000_000 })}
+              </p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] text-slate-500 mb-0.5 truncate">Credit / Debt</p>
+              <p className="font-mono text-sm sm:text-base font-semibold text-red-700 tabular-nums truncate">
+                {netWorth.liabilities > 0
+                  ? `-${formatMoney(netWorth.liabilities, currency, { compact: netWorth.liabilities >= 1_000_000 })}`
+                  : formatMoney(0, currency)}
+              </p>
+            </div>
+            <div className="min-w-0 text-right">
+              <p className="text-[11px] text-slate-500 mb-0.5 truncate">Net worth</p>
+              <p
+                className={`font-mono text-sm sm:text-base font-bold tabular-nums truncate ${
+                  netWorth.netWorth < 0 ? 'text-red-700' : 'text-slate-900'
+                }`}
+              >
+                {formatMoney(netWorth.netWorth, currency, {
+                  compact: Math.abs(netWorth.netWorth) >= 1_000_000,
+                })}
+              </p>
+            </div>
+          </div>
+
+          {netWorth.goalTotalTarget > 0 && (
+            <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1 text-slate-600 font-medium">
+                  <Target className="w-3.5 h-3.5 text-[#FF5500]" />
+                  Combined goals
+                </span>
+                <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                  {formatMoney(netWorth.goalTotalCurrent, currency, { compact: netWorth.goalTotalCurrent >= 100_000 })} /{' '}
+                  {formatMoney(netWorth.goalTotalTarget, currency, { compact: netWorth.goalTotalTarget >= 100_000 })} (
+                  {Math.min(100, Math.round((netWorth.goalTotalCurrent / netWorth.goalTotalTarget) * 100))}%)
+                </span>
+              </div>
+              <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#FF5500] transition-[width] duration-300"
+                  style={{
+                    width: `${Math.min(100, (netWorth.goalTotalCurrent / netWorth.goalTotalTarget) * 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {accounts.length > 4 && (
         <div className="relative">

@@ -531,6 +531,142 @@ export async function logEntry(
   return result;
 }
 
+export interface TransferInput {
+  fromAccountId: string;
+  toAccountId: string;
+  amount: number; // positive amount
+  note: string;
+  entryDate: string;
+}
+
+export interface QueuedTransfer {
+  outEntry: Omit<LoggedEntryResult, 'kind'> & { kind: 'adjustment' };
+  inEntry: Omit<LoggedEntryResult, 'kind'> & { kind: 'adjustment' };
+  commit: Promise<void>;
+}
+
+/**
+ * Atomically transfers funds between two accounts using paired adjustment entries
+ * with `affectsBudget: false` so internal transfers never distort spending budgets
+ * or cashflow analytics. Fully compatible with existing Firestore security rules.
+ */
+export function queueTransfer(
+  uid: string,
+  input: TransferInput,
+  fromAccount: Pick<Account, 'id' | 'name' | 'currentBalance' | 'includeInTotal'>,
+  toAccount: Pick<Account, 'id' | 'name' | 'currentBalance' | 'includeInTotal'>,
+): QueuedTransfer {
+  if (fromAccount.id === toAccount.id) {
+    throw new Error('Choose two different accounts for a transfer.');
+  }
+  const amount = sanitizeNumber(input.amount, 0.01, VALIDATION_LIMITS.MAX_AMOUNT, 'Transfer amount');
+  const entryDate = VALIDATION_LIMITS.ISO_DATE_PATTERN.test(input.entryDate)
+    ? input.entryDate
+    : todayIsoDate();
+  const customNote = input.note.trim();
+  const outNote = (customNote ? `To ${toAccount.name} · ${customNote}` : `Transfer to ${toAccount.name}`).slice(
+    0,
+    VALIDATION_LIMITS.NOTE_MAX,
+  );
+  const inNote = (customNote ? `From ${fromAccount.name} · ${customNote}` : `Transfer from ${fromAccount.name}`).slice(
+    0,
+    VALIDATION_LIMITS.NOTE_MAX,
+  );
+
+  const fromPrev = roundMoney(fromAccount.currentBalance);
+  const fromNext = sanitizeNumber(
+    fromPrev - amount,
+    VALIDATION_LIMITS.MIN_AMOUNT,
+    VALIDATION_LIMITS.MAX_AMOUNT,
+    'Source resulting balance',
+  );
+  const toPrev = roundMoney(toAccount.currentBalance);
+  const toNext = sanitizeNumber(
+    toPrev + amount,
+    VALIDATION_LIMITS.MIN_AMOUNT,
+    VALIDATION_LIMITS.MAX_AMOUNT,
+    'Destination resulting balance',
+  );
+
+  const outId = makeId('trf_out');
+  const inId = makeId('trf_in');
+  const batch = writeBatch(db);
+
+  const fromUpdate: Record<string, unknown> = {
+    currentBalance: increment(-amount),
+    updatedAt: serverTimestamp(),
+  };
+  if (fromAccount.includeInTotal === undefined) fromUpdate.includeInTotal = true;
+  batch.update(doc(db, 'users', uid, 'accounts', fromAccount.id), fromUpdate);
+
+  const toUpdate: Record<string, unknown> = {
+    currentBalance: increment(amount),
+    updatedAt: serverTimestamp(),
+  };
+  if (toAccount.includeInTotal === undefined) toUpdate.includeInTotal = true;
+  batch.update(doc(db, 'users', uid, 'accounts', toAccount.id), toUpdate);
+
+  batch.set(doc(db, 'users', uid, 'entries', outId), {
+    userId: uid,
+    accountId: fromAccount.id,
+    kind: 'adjustment' as EntryKind,
+    amount: -amount,
+    previousBalance: fromPrev,
+    resultingBalance: fromNext,
+    category: 'Transfer Out',
+    note: outNote,
+    entryDate,
+    affectsBudget: false,
+    createdAt: serverTimestamp(),
+  });
+
+  batch.set(doc(db, 'users', uid, 'entries', inId), {
+    userId: uid,
+    accountId: toAccount.id,
+    kind: 'adjustment' as EntryKind,
+    amount,
+    previousBalance: toPrev,
+    resultingBalance: toNext,
+    category: 'Transfer In',
+    note: inNote,
+    entryDate,
+    affectsBudget: false,
+    createdAt: serverTimestamp(),
+  });
+
+  const commit = batch.commit().catch((error) => {
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/entries/${outId}`);
+  });
+
+  return {
+    outEntry: {
+      id: outId,
+      accountId: fromAccount.id,
+      kind: 'adjustment',
+      amount: -amount,
+      previousBalance: fromPrev,
+      resultingBalance: fromNext,
+      category: 'Transfer Out',
+      note: outNote,
+      entryDate,
+      affectsBudget: false,
+    },
+    inEntry: {
+      id: inId,
+      accountId: toAccount.id,
+      kind: 'adjustment',
+      amount,
+      previousBalance: toPrev,
+      resultingBalance: toNext,
+      category: 'Transfer In',
+      note: inNote,
+      entryDate,
+      affectsBudget: false,
+    },
+    commit,
+  };
+}
+
 export interface SetBalanceDirectInput {
   accountId: string;
   newBalance: number;
