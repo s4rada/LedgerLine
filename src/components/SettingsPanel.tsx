@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, CheckCircle2, LogOut, Moon, Sun, Trash2 } from 'lucide-react';
-import { CURRENCIES, type CurrencyCode } from '../types/budget';
+import { CURRENCIES, type BudgetBehaviorSettings, type CurrencyCode } from '../types/budget';
 import type { ThemeMode } from '../lib/quickLog';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -24,6 +24,8 @@ interface SettingsPanelProps {
   onChangeHomeMode: (mode: 'split' | 'expanded') => void;
   themeMode: ThemeMode;
   onChangeThemeMode: (mode: ThemeMode) => void;
+  budgetBehavior: BudgetBehaviorSettings;
+  onChangeBudgetBehavior: (next: BudgetBehaviorSettings) => Promise<void> | void;
   userDisplayName: string | null;
   userEmail: string | null;
   isGuest: boolean;
@@ -39,6 +41,8 @@ export function SettingsPanel({
   onChangeHomeMode,
   themeMode,
   onChangeThemeMode,
+  budgetBehavior,
+  onChangeBudgetBehavior,
   userDisplayName,
   userEmail,
   isGuest,
@@ -198,6 +202,73 @@ export function SettingsPanel({
               Dashboard
             </button>
           </div>
+        </div>
+      </section>
+
+      <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-3.5">
+        <div className="pb-2.5 border-b border-slate-100">
+          <h2 className="text-sm font-semibold text-slate-900">Budget rules</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Control how income and balance readjustments count toward active budgets.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={budgetBehavior.incomeRestoresBudget}
+          onClick={() =>
+            void onChangeBudgetBehavior({
+              ...budgetBehavior,
+              incomeRestoresBudget: !budgetBehavior.incomeRestoresBudget,
+            })
+          }
+          className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-slate-900">Received income restores budget</p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Money received on a budgeted account offsets spent budget back up to its limit.
+            </p>
+          </div>
+          <span
+            className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+              budgetBehavior.incomeRestoresBudget ? 'bg-[#FF5500] justify-end' : 'bg-slate-300 justify-start'
+            }`}
+            aria-hidden="true"
+          >
+            <span className="w-5 h-5 rounded-full bg-white shadow-xs" />
+          </span>
+        </button>
+
+        <div className="pt-3 border-t border-slate-100">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={budgetBehavior.adjustmentsAffectBudget}
+            onClick={() =>
+              void onChangeBudgetBehavior({
+                ...budgetBehavior,
+                adjustmentsAffectBudget: !budgetBehavior.adjustmentsAffectBudget,
+              })
+            }
+            className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-slate-900">Adjustments affect budget</p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Keep off to readjust account balances without changing active budget remaining.
+              </p>
+            </div>
+            <span
+              className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                budgetBehavior.adjustmentsAffectBudget ? 'bg-[#FF5500] justify-end' : 'bg-slate-300 justify-start'
+              }`}
+              aria-hidden="true"
+            >
+              <span className="w-5 h-5 rounded-full bg-white shadow-xs" />
+            </span>
+          </button>
         </div>
       </section>
 

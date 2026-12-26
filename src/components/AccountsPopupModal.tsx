@@ -29,6 +29,7 @@ import {
   formatPercent,
   isAccountIncluded,
 } from '../lib/format';
+import { useSheetSwipe } from '../hooks/useSheetSwipe';
 
 interface AccountsPopupModalProps {
   open: boolean;
@@ -68,6 +69,7 @@ export function AccountsPopupModal({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const { backdropRef, sheetRef } = useSheetSwipe(open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -125,7 +127,8 @@ export function AccountsPopupModal({
 
   return (
     <div
-      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] sm:p-4"
+      ref={backdropRef}
+      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="accounts-popup-title"
@@ -133,7 +136,10 @@ export function AccountsPopupModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="ll-sheet w-full sm:max-w-md bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[84dvh] flex flex-col">
+      <div
+        ref={sheetRef}
+        className="ll-sheet w-full sm:max-w-md bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[84dvh] flex flex-col"
+      >
         <div
           className="sm:hidden w-9 h-1 bg-slate-300 rounded-full mx-auto mt-2 shrink-0"
           aria-hidden="true"
@@ -198,27 +204,33 @@ export function AccountsPopupModal({
                     {formatMoney(acc.currentBalance, currency)}
                   </p>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px]">
-                    <span
-                      className={`inline-flex items-center gap-0.5 font-mono font-medium tabular-nums ${
-                        m.deltaAmount > 0.004
-                          ? 'text-emerald-700'
-                          : m.deltaAmount < -0.004
-                            ? 'text-red-700'
-                            : 'text-slate-500'
-                      }`}
-                    >
-                      {m.deltaAmount > 0.004 ? (
-                        <ArrowUpRight className="w-3 h-3" />
-                      ) : m.deltaAmount < -0.004 ? (
-                        <ArrowDownRight className="w-3 h-3" />
-                      ) : null}
-                      {formatMoney(m.deltaAmount, currency, { signed: true })} (
-                      {formatPercent(m.deltaPercent, true)})
-                    </span>
-                    <span className="text-slate-400">·</span>
-                    <span className="text-slate-500 font-mono tabular-nums">
-                      Start {formatMoney(acc.startingBalance, currency)}
-                    </span>
+                    {acc.trackStartingTotal === false ? (
+                      <span className="text-slate-500">Live total · No starting baseline</span>
+                    ) : (
+                      <>
+                        <span
+                          className={`inline-flex items-center gap-0.5 font-mono font-medium tabular-nums ${
+                            m.deltaAmount > 0.004
+                              ? 'text-emerald-700'
+                              : m.deltaAmount < -0.004
+                                ? 'text-red-700'
+                                : 'text-slate-500'
+                          }`}
+                        >
+                          {m.deltaAmount > 0.004 ? (
+                            <ArrowUpRight className="w-3 h-3" />
+                          ) : m.deltaAmount < -0.004 ? (
+                            <ArrowDownRight className="w-3 h-3" />
+                          ) : null}
+                          {formatMoney(m.deltaAmount, currency, { signed: true })} (
+                          {formatPercent(m.deltaPercent, true)})
+                        </span>
+                        <span className="text-slate-400">·</span>
+                        <span className="text-slate-500 font-mono tabular-nums">
+                          Start {formatMoney(acc.startingBalance, currency)}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -546,17 +558,21 @@ export function AccountsPopupModal({
                         <p className="font-mono text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">
                           {formatMoney(acc.currentBalance, currency)}
                         </p>
-                        <p
-                          className={`font-mono text-[10px] font-medium tabular-nums ${
-                            m.deltaAmount > 0.004
-                              ? 'text-emerald-700'
-                              : m.deltaAmount < -0.004
-                                ? 'text-red-700'
-                                : 'text-slate-500'
-                          }`}
-                        >
-                          {formatPercent(m.deltaPercent, true)}
-                        </p>
+                        {acc.trackStartingTotal === false ? (
+                          <p className="text-[10px] font-medium text-slate-400">Live total</p>
+                        ) : (
+                          <p
+                            className={`font-mono text-[10px] font-medium tabular-nums ${
+                              m.deltaAmount > 0.004
+                                ? 'text-emerald-700'
+                                : m.deltaAmount < -0.004
+                                  ? 'text-red-700'
+                                  : 'text-slate-500'
+                            }`}
+                          >
+                            {formatPercent(m.deltaPercent, true)}
+                          </p>
+                        )}
                       </div>
 
                       <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />

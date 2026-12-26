@@ -16,7 +16,7 @@ let activeFallbackOverlay: HTMLDivElement | null = null;
 
 // Apple fluid critically-damped settle curve (zero bounce, weighted deceleration)
 const APPLE_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
-const DEFAULT_DURATION_MS = 520;
+const DEFAULT_DURATION_MS = 280;
 
 function prefersReducedMotion(): boolean {
   return (
@@ -142,8 +142,9 @@ export function runNovaCircleReveal(
     return;
   }
 
-  // Fallback for browsers without View Transitions API: quiet neutral radial veil.
+  // Fallback for browsers without View Transitions API: commit immediately and animate smoothly on top.
   cleanupFallbackOverlay();
+  commitUpdate();
 
   const overlay = document.createElement('div');
   overlay.className = 'll-nova-fallback-wipe';
@@ -153,20 +154,16 @@ export function runNovaCircleReveal(
 
   const anim = overlay.animate(
     [
-      { clipPath: `circle(0px at ${x}px ${y}px)`, opacity: 0.96 },
-      { clipPath: `circle(${radius}px at ${x}px ${y}px)`, opacity: 1, offset: 0.58 },
+      { clipPath: `circle(0px at ${x}px ${y}px)`, opacity: 0.75 },
+      { clipPath: `circle(${radius}px at ${x}px ${y}px)`, opacity: 0.15, offset: 0.65 },
       { clipPath: `circle(${radius}px at ${x}px ${y}px)`, opacity: 0 },
     ],
     {
-      duration: duration + 100,
+      duration,
       easing: APPLE_EASE,
       fill: 'forwards',
     },
   );
-
-  fallbackCleanupTimer = window.setTimeout(() => {
-    commitUpdate();
-  }, Math.round(duration * 0.15));
 
   anim.onfinish = cleanupFallbackOverlay;
   anim.oncancel = cleanupFallbackOverlay;

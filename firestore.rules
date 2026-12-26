@@ -74,11 +74,21 @@ service cloud.firestore {
     // --- Entity Validation Blueprints ---
     function isValidUserPreferences(data, userId) {
       return data.keys().hasAll(['userId', 'currency', 'seededDemo', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['userId', 'currency', 'seededDemo', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId',
+          'currency',
+          'seededDemo',
+          'incomeRestoresBudget',
+          'adjustmentsAffectBudget',
+          'createdAt',
+          'updatedAt'
+        ])
         && data.userId == userId
         && isValidId(data.userId)
         && isValidCurrency(data.currency)
         && data.seededDemo is bool
+        && (!('incomeRestoresBudget' in data) || data.incomeRestoresBudget is bool)
+        && (!('adjustmentsAffectBudget' in data) || data.adjustmentsAffectBudget is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -105,6 +115,7 @@ service cloud.firestore {
           'type',
           'startingBalance',
           'currentBalance',
+          'trackStartingTotal',
           'thresholdPercent',
           'thresholdMode',
           'goalTarget',
@@ -120,6 +131,7 @@ service cloud.firestore {
         && isValidAccountType(data.type)
         && isBoundedNumber(data.startingBalance, -1000000000, 1000000000)
         && isBoundedNumber(data.currentBalance, -1000000000, 1000000000)
+        && (!('trackStartingTotal' in data) || data.trackStartingTotal is bool)
         && isBoundedNumber(data.thresholdPercent, 0, 100)
         && isValidThresholdMode(data.thresholdMode)
         && (!('goalTarget' in data) || data.goalTarget == null || isBoundedNumber(data.goalTarget, 0, 1000000000))
@@ -152,6 +164,7 @@ service cloud.firestore {
           'category',
           'note',
           'entryDate',
+          'affectsBudget',
           'createdAt'
         ])
         && data.userId == userId
@@ -169,6 +182,7 @@ service cloud.firestore {
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
         && data.note is string && data.note.size() <= 160
         && isValidIsoDate(data.entryDate)
+        && (!('affectsBudget' in data) || data.affectsBudget is bool)
         && data.createdAt is timestamp;
     }
 
@@ -234,7 +248,12 @@ service cloud.firestore {
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['seededDemo', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'seededDemo', 'updatedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'seededDemo', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'incomeRestoresBudget',
+            'adjustmentsAffectBudget',
+            'updatedAt'
+          ])
         );
       allow delete: if isOwner(userId) && isValidId(userId);
 
@@ -262,6 +281,7 @@ service cloud.firestore {
               'institution',
               'type',
               'startingBalance',
+              'trackStartingTotal',
               'thresholdPercent',
               'thresholdMode',
               'goalTarget',
@@ -275,13 +295,14 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['currentBalance', 'updatedAt']) ||
             // Action: Direct balance change while migrating includeInTotal on legacy docs
             incoming().diff(existing()).affectedKeys().hasOnly(['currentBalance', 'includeInTotal', 'updatedAt']) ||
-            // Action: Full edit including balance reset
+            // Action: Full edit including balance reset or direct current total update
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name',
               'institution',
               'type',
               'startingBalance',
               'currentBalance',
+              'trackStartingTotal',
               'thresholdPercent',
               'thresholdMode',
               'goalTarget',
@@ -310,14 +331,14 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && (
-            // Action: Edit metadata only (category, note, entryDate)
+            // Action: Edit metadata only (category, note, entryDate, affectsBudget)
             (
               incoming().accountId == existing().accountId
               && incoming().kind == existing().kind
               && incoming().amount == existing().amount
               && incoming().previousBalance == existing().previousBalance
               && incoming().resultingBalance == existing().resultingBalance
-              && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'note', 'entryDate'])
+              && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'note', 'entryDate', 'affectsBudget'])
             ) ||
             // Action: Full entry edit (account, kind, amount, balance snapshot, metadata)
             (
@@ -329,7 +350,8 @@ service cloud.firestore {
                 'resultingBalance',
                 'category',
                 'note',
-                'entryDate'
+                'entryDate',
+                'affectsBudget'
               ])
               && (
                 incoming().accountId == existing().accountId

@@ -12,14 +12,17 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  DEFAULT_BUDGET_BEHAVIOR,
   VALIDATION_LIMITS,
   type Account,
+  type BudgetBehaviorSettings,
   type BudgetProgress,
   type CurrencyCode,
   type LedgerEntry,
   type TimeBudget,
 } from '../types/budget';
 import {
+  doesEntryAffectBudget,
   formatDateRangeShort,
   formatMoney,
   formatShortDate,
@@ -39,6 +42,7 @@ import {
   type RecentPreset,
 } from '../lib/quickLog';
 import type { EditEntryInput, LogEntryInput, SetBalanceDirectInput } from '../lib/budgetService';
+import { useSheetSwipe } from '../hooks/useSheetSwipe';
 
 export type LogModalMode = 'purchase' | 'income' | 'balance';
 type OptionPanel = 'account' | 'category' | 'note' | 'date' | 'quick' | null;
@@ -54,10 +58,20 @@ interface LogEntryModalProps {
   editingEntry?: LedgerEntry | null;
   activeBudget?: TimeBudget | null;
   activeBudgetProgress?: BudgetProgress | null;
+  budgetBehavior?: BudgetBehaviorSettings;
   onClose: () => void;
   onSubmit: (input: LogEntryInput) => Promise<void>;
   onUpdateEntry?: (entry: LedgerEntry, input: EditEntryInput) => Promise<void>;
   onSetBalance: (input: SetBalanceDirectInput) => Promise<void>;
+}
+
+function defaultAffectForMode(
+  mode: LogModalMode,
+  behavior: BudgetBehaviorSettings,
+): boolean {
+  if (mode === 'purchase') return true;
+  if (mode === 'income') return behavior.incomeRestoresBudget;
+  return behavior.adjustmentsAffectBudget;
 }
 
 export function LogEntryModal({
@@ -71,6 +85,7 @@ export function LogEntryModal({
   editingEntry = null,
   activeBudget = null,
   activeBudgetProgress = null,
+  budgetBehavior = DEFAULT_BUDGET_BEHAVIOR,
   onClose,
   onSubmit,
   onUpdateEntry,
@@ -85,12 +100,15 @@ export function LogEntryModal({
   const [autoMatchedCat, setAutoMatchedCat] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [entryDate, setEntryDate] = useState(todayIsoDate());
+  const [affectsBudget, setAffectsBudget] = useState<boolean>(true);
   const [openPanel, setOpenPanel] = useState<OptionPanel>(null);
   const [accountQuery, setAccountQuery] = useState('');
   const [showCustomDate, setShowCustomDate] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const amountInputRef = useRef<HTMLInputElement | null>(null);
+
+  const { backdropRef, sheetRef } = useSheetSwipe(open, onClose);
 
   const isEditing = Boolean(editingEntry);
   const isEditingAdjustment = editingEntry?.kind === 'adjustment';
@@ -147,6 +165,7 @@ export function LogEntryModal({
       const targetDate = editingEntry.entryDate || todayIso;
       setEntryDate(targetDate);
       setShowCustomDate(targetDate !== todayIso && targetDate !== yesterdayIso);
+      setAffectsBudget(doesEntryAffectBudget(editingEntry, budgetBehavior));
 
       const timer = window.setTimeout(() => {
         amountInputRef.current?.focus();
@@ -156,6 +175,7 @@ export function LogEntryModal({
 
     setMode(defaultKind);
     setAdjustmentSign('decrease');
+    setAffectsBudget(defaultAffectForMode(defaultKind, budgetBehavior));
 
     const remembered = getLastUsedAccountId();
     const scopedBudgetAccId =
@@ -180,7 +200,10 @@ export function LogEntryModal({
     } else {
       setAmount('');
     }
-    const topCategories = getSortedCategories(defaultKind === 'income' ? 'income' : 'purchase', entries);
+    const topCategories = getSortedCategories(
+      defaultKind === 'income' ? 'income' : 'purchase',
+      entries,
+    );
     setCategory(topCategories[0] ?? 'Other');
     setCategoryManuallyPicked(false);
     setAutoMatchedCat(null);
@@ -256,20 +279,41 @@ export function LogEntryModal({
     (activeBudget!.accountId === 'all'
       ? isAccountIncluded(selectedAccount)
       : selectedAccount.id === activeBudget!.accountId);
-  const countsAgainstBudget =
-    mode === 'purchase' &&
-    Boolean(activeBudget && activeBudgetProgress) &&
-    entryInBudgetWindow &&
-    accountMatchesBudget;
-  const budgetAfterThis =
-    activeBudgetProgress && countsAgainstBudget && hasValidTxAmount
-      ? roundMoney(activeBudgetProgress.remaining - parsedAmount)
-      : activeBudgetProgress?.remaining ?? 0;
+  const inBudgetScope = Boolean(activeBudget && activeBudgetProgress) && entryInBudgetWindow && accountMatchesBudget;
+
+  // Live projected remaining budget (accounting for income restoring spent & adjustments isolation)
+  const pendingSignedDelta =
+    mode === 'balance'
+      ? balanceDiff
+      : isEditing
+        ? editedSignedDelta
+        : hasValidTxAmount
+          ? mode === 'purchase'
+            ? -parsedAmount
+            : parsedAmount
+          : 0;
+
+  let budgetAfterThis = activeBudgetProgress?.remaining ?? 0;
+  if (activeBudget && activeBudgetProgress && inBudgetScope && affectsBudget) {
+    let baseSpent = activeBudgetProgress.spent;
+    if (editingEntry && doesEntryAffectBudget(editingEntry, budgetBehavior)) {
+      const oldMatches =
+        editingEntry.entryDate >= activeBudget.startDate &&
+        editingEntry.entryDate <= activeBudget.endDate &&
+        (activeBudget.accountId === 'all' || editingEntry.accountId === activeBudget.accountId);
+      if (oldMatches) {
+        baseSpent = Math.max(0, roundMoney(baseSpent + editingEntry.amount));
+      }
+    }
+    const nextSpent = Math.max(0, roundMoney(baseSpent - pendingSignedDelta));
+    budgetAfterThis = roundMoney(activeBudget.amount - nextSpent);
+  }
 
   const handleModeSwitch = (nextMode: LogModalMode) => {
     if (nextMode === mode) return;
     setError(null);
     setMode(nextMode);
+    setAffectsBudget(defaultAffectForMode(nextMode, budgetBehavior));
     if (nextMode === 'balance') {
       if (openPanel === 'category' || openPanel === 'quick') setOpenPanel(null);
       const acc = accounts.find((a) => a.id === accountId);
@@ -375,6 +419,7 @@ export function LogEntryModal({
           category: isEditingAdjustment ? editingEntry.category || 'Balance Update' : category,
           note: note.trim(),
           entryDate,
+          affectsBudget,
         });
         onClose();
       } catch (err) {
@@ -403,6 +448,7 @@ export function LogEntryModal({
           newBalance: parsedAmount,
           note: note.trim() || 'Direct balance update',
           entryDate,
+          affectsBudget,
         });
         onClose();
       } catch (err) {
@@ -428,6 +474,7 @@ export function LogEntryModal({
         category,
         note: note.trim(),
         entryDate,
+        affectsBudget,
       });
       onClose();
     } catch (err) {
@@ -443,7 +490,8 @@ export function LogEntryModal({
 
   return (
     <div
-      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] sm:p-4"
+      ref={backdropRef}
+      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="log-entry-title"
@@ -451,15 +499,18 @@ export function LogEntryModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      {/* Compact sheet: defaults near ~1/4 screen height; expandable drawers scroll inside */}
-      <div className="ll-sheet w-full sm:max-w-sm bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[68dvh] flex flex-col">
+      {/* Generous ~1/4+ viewport sheet height with internal scrolling drawers */}
+      <div
+        ref={sheetRef}
+        className="ll-sheet w-full sm:max-w-md bg-white border border-slate-200 rounded-t-2xl sm:rounded-2xl overflow-hidden min-h-[28dvh] sm:min-h-[275px] max-h-[82dvh] flex flex-col shadow-xl"
+      >
         <div
-          className="sm:hidden w-9 h-1 bg-slate-300 rounded-full mx-auto mt-1.5 shrink-0"
+          className="sm:hidden w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2 shrink-0"
           aria-hidden="true"
         />
 
         {/* 1. Core Top Bar */}
-        <div className="px-3 py-2 border-b border-slate-100 shrink-0">
+        <div className="px-3.5 py-2.5 border-b border-slate-100 shrink-0">
           {isEditingAdjustment ? (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between px-0.5">
@@ -467,7 +518,7 @@ export function LogEntryModal({
                   Edit balance adjustment
                 </span>
               </div>
-              <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg">
+              <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-xl">
                 {(
                   [
                     { id: 'decrease', label: 'Decrease (-)' },
@@ -478,7 +529,7 @@ export function LogEntryModal({
                     key={id}
                     type="button"
                     onClick={() => setAdjustmentSign(id)}
-                    className={`flex-1 h-7 px-1.5 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`flex-1 h-8 px-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                       adjustmentSign === id
                         ? id === 'decrease'
                           ? 'bg-[#FF5500] text-white shadow-xs'
@@ -492,7 +543,7 @@ export function LogEntryModal({
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg">
+            <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-xl">
               {(isEditing
                 ? ([
                     { id: 'purchase', label: 'Spent' },
@@ -508,7 +559,7 @@ export function LogEntryModal({
                   key={id}
                   type="button"
                   onClick={() => handleModeSwitch(id)}
-                  className={`flex-1 h-7 px-1.5 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`flex-1 h-8 px-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                     mode === id
                       ? id === 'purchase'
                         ? 'bg-[#FF5500] text-white shadow-xs'
@@ -534,13 +585,13 @@ export function LogEntryModal({
           </h2>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
-          {/* 2. Always-Visible Compact Data Input + Save Row */}
-          <div className="px-3 pt-2.5 pb-2 space-y-2 shrink-0">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 justify-between">
+          {/* 2. Always-Visible Data Input + Save Row */}
+          <div className="px-3.5 pt-3 pb-2.5 space-y-2.5 shrink-0">
             <div className="flex items-stretch gap-2">
-              <div className="flex-1 min-w-0 flex items-center bg-slate-50 border border-slate-200 focus-within:border-[#FF5500] focus-within:ring-2 focus-within:ring-[#FF5500]/20 rounded-xl px-2.5 h-11 transition-[border-color,box-shadow] duration-150">
+              <div className="flex-1 min-w-0 flex items-center bg-slate-50 border border-slate-200 focus-within:border-[#FF5500] focus-within:ring-2 focus-within:ring-[#FF5500]/20 rounded-xl px-3 h-13 transition-[border-color,box-shadow] duration-150">
                 <span
-                  className={`font-mono text-lg font-semibold mr-1.5 select-none ${
+                  className={`font-mono text-xl font-semibold mr-1.5 select-none ${
                     isEditingAdjustment
                       ? adjustmentSign === 'decrease'
                         ? 'text-[#FF5500]'
@@ -577,7 +628,7 @@ export function LogEntryModal({
                     setError(null);
                   }}
                   aria-label={mode === 'balance' ? 'New account balance' : 'Amount'}
-                  className="flex-1 min-w-0 bg-transparent font-mono text-xl font-bold text-slate-900 tabular-nums placeholder:text-slate-300 focus:outline-none"
+                  className="flex-1 min-w-0 bg-transparent font-mono text-2xl font-bold text-slate-900 tabular-nums placeholder:text-slate-300 focus:outline-none"
                 />
                 {amount && (
                   <button
@@ -587,9 +638,9 @@ export function LogEntryModal({
                       amountInputRef.current?.focus();
                     }}
                     aria-label="Clear amount"
-                    className="p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
@@ -597,7 +648,7 @@ export function LogEntryModal({
               <button
                 type="submit"
                 disabled={saving}
-                className={`px-4 h-11 rounded-xl text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
+                className={`px-5 h-13 rounded-xl text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
                   isEditingAdjustment
                     ? adjustmentSign === 'decrease'
                       ? 'bg-[#FF5500] hover:bg-[#E64D00]'
@@ -613,11 +664,14 @@ export function LogEntryModal({
               </button>
             </div>
 
-            {/* Compact 1-line projected balance & budget indicator */}
-            <div className="flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums text-slate-500 px-0.5">
+            {/* Compact 1-line summary of chosen account/category/balance & active budget */}
+            <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-500 px-0.5">
               {selectedAccount ? (
                 <span className="truncate">
-                  {selectedAccount.name}:{' '}
+                  {selectedAccount.name}
+                  {mode !== 'balance' && !isEditingAdjustment ? ` · ${category}` : ''}
+                  {!isToday ? ` · ${dateLabel}` : ''}
+                  {': '}
                   <span className="font-semibold text-slate-800">
                     {formatMoney(projectedBalance, currency, {
                       compact: Math.abs(projectedBalance) >= 100000,
@@ -634,7 +688,7 @@ export function LogEntryModal({
                 <span>No account</span>
               )}
 
-              {mode === 'purchase' && activeBudget && activeBudgetProgress && countsAgainstBudget && (
+              {activeBudget && activeBudgetProgress && inBudgetScope && affectsBudget && (
                 <span
                   className={`shrink-0 font-semibold ${
                     budgetAfterThis < -0.004 ? 'text-red-700' : 'text-[#C2410C]'
@@ -647,20 +701,20 @@ export function LogEntryModal({
               )}
             </div>
 
-            {/* 3. Option Trigger Buttons (options stay hidden until tapped) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+            {/* 3. Generic Option Trigger Buttons */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5">
               <button
                 type="button"
                 onClick={() => togglePanel('account')}
                 aria-expanded={openPanel === 'account'}
-                className={`shrink-0 inline-flex items-center gap-1 px-2 h-7 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer max-w-[140px] ${
+                className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 h-8 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
                   openPanel === 'account'
                     ? 'bg-[#FF5500] border-[#FF5500] text-white'
                     : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <Wallet className="w-3 h-3 shrink-0" />
-                <span className="truncate">{selectedAccount?.name ?? 'Account'}</span>
+                <Wallet className="w-3.5 h-3.5 shrink-0" />
+                <span>Account</span>
                 <ChevronDown className="w-3 h-3 shrink-0 opacity-75" />
               </button>
 
@@ -669,14 +723,14 @@ export function LogEntryModal({
                   type="button"
                   onClick={() => togglePanel('category')}
                   aria-expanded={openPanel === 'category'}
-                  className={`shrink-0 inline-flex items-center gap-1 px-2 h-7 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 h-8 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
                     openPanel === 'category'
                       ? 'bg-[#FF5500] border-[#FF5500] text-white'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  <Tag className="w-3 h-3 shrink-0" />
-                  <span>{category}</span>
+                  <Tag className="w-3.5 h-3.5 shrink-0" />
+                  <span>Category</span>
                 </button>
               )}
 
@@ -684,7 +738,7 @@ export function LogEntryModal({
                 type="button"
                 onClick={() => togglePanel('note')}
                 aria-expanded={openPanel === 'note'}
-                className={`shrink-0 inline-flex items-center gap-1 px-2 h-7 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer max-w-[115px] ${
+                className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 h-8 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
                   openPanel === 'note'
                     ? 'bg-[#FF5500] border-[#FF5500] text-white'
                     : note
@@ -692,15 +746,15 @@ export function LogEntryModal({
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <StickyNote className="w-3 h-3 shrink-0" />
-                <span className="truncate">{note || 'Note'}</span>
+                <StickyNote className="w-3.5 h-3.5 shrink-0" />
+                <span>Note</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => togglePanel('date')}
                 aria-expanded={openPanel === 'date'}
-                className={`shrink-0 inline-flex items-center gap-1 px-2 h-7 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 h-8 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
                   openPanel === 'date'
                     ? 'bg-[#FF5500] border-[#FF5500] text-white'
                     : !isToday
@@ -708,8 +762,8 @@ export function LogEntryModal({
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <Calendar className="w-3 h-3 shrink-0" />
-                <span>{dateLabel}</span>
+                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                <span>Date</span>
               </button>
 
               {mode !== 'balance' && !isEditing && (
@@ -717,24 +771,50 @@ export function LogEntryModal({
                   type="button"
                   onClick={() => togglePanel('quick')}
                   aria-expanded={openPanel === 'quick'}
-                  className={`shrink-0 inline-flex items-center gap-1 px-2 h-7 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 h-8 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
                     openPanel === 'quick'
                       ? 'bg-[#FF5500] border-[#FF5500] text-white'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  <Zap className="w-3 h-3 shrink-0" />
+                  <Zap className="w-3.5 h-3.5 shrink-0" />
                   <span>Quick</span>
                 </button>
               )}
             </div>
+
+            {/* Budget impact switch when an active budget matches or editing */}
+            {(inBudgetScope || isEditing || mode === 'balance') && activeBudget && (
+              <button
+                type="button"
+                onClick={() => setAffectsBudget((prev) => !prev)}
+                aria-pressed={affectsBudget}
+                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 hover:bg-slate-100/70 transition-colors cursor-pointer"
+              >
+                <span className="text-[11px] font-medium text-slate-700 truncate">
+                  {mode === 'income'
+                    ? `Restore "${activeBudget.name}" budget`
+                    : affectsBudget
+                      ? `Counts toward "${activeBudget.name}"`
+                      : `Readjust without affecting budget`}
+                </span>
+                <span
+                  className={`w-8 h-4.5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                    affectsBudget ? 'bg-[#FF5500] justify-end' : 'bg-slate-300 justify-start'
+                  }`}
+                  aria-hidden="true"
+                >
+                  <span className="w-3.5 h-3.5 rounded-full bg-white shadow-xs" />
+                </span>
+              </button>
+            )}
 
             {error && <p className="text-[11px] text-red-700 font-medium px-0.5">{error}</p>}
           </div>
 
           {/* 4. Scrollable Collapsible Drawer for Chosen Option */}
           {openPanel !== null && (
-            <div className="border-t border-slate-100 bg-slate-50/70 px-3 py-2.5 overflow-y-auto flex-1 space-y-2">
+            <div className="border-t border-slate-100 bg-slate-50/70 px-3.5 py-2.5 overflow-y-auto flex-1 space-y-2">
               {openPanel === 'account' && (
                 <div className="space-y-2">
                   {accounts.length > 5 && (
@@ -746,7 +826,7 @@ export function LogEntryModal({
                         value={accountQuery}
                         onChange={(e) => setAccountQuery(e.target.value)}
                         placeholder={`Search ${accounts.length} accounts...`}
-                        className="w-full pl-8 pr-3 h-8 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                        className="w-full pl-8 pr-3 h-8.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
                       />
                     </div>
                   )}
@@ -762,7 +842,7 @@ export function LogEntryModal({
                             key={acc.id}
                             type="button"
                             onClick={() => handleAccountSelect(acc.id)}
-                            className={`w-full px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                            className={`w-full px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
                               active
                                 ? 'bg-[#FF5500] border-[#FF5500] text-white'
                                 : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
@@ -786,7 +866,7 @@ export function LogEntryModal({
                               )}
                             </span>
                             <span
-                              className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
+                              className={`font-mono text-xs font-semibold tabular-nums shrink-0 ${
                                 active ? 'text-white' : 'text-slate-600'
                               }`}
                             >
@@ -816,7 +896,7 @@ export function LogEntryModal({
                           setAutoMatchedCat(null);
                           setOpenPanel(null);
                         }}
-                        className={`px-2.5 h-7 rounded-lg text-[11px] font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`px-3 h-8 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
                           active
                             ? mode === 'purchase'
                               ? 'bg-[#FF5500] border-[#FF5500] text-white font-semibold'
@@ -835,7 +915,7 @@ export function LogEntryModal({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label htmlFor="quick-log-note" className="text-[11px] font-medium text-slate-500">
-                      {mode === 'balance' ? 'Adjustment note' : 'Merchant or description'}
+                      {mode === 'balance' ? 'Adjustment note' : 'Description'}
                     </label>
                     {mode !== 'balance' && autoMatchedCat && (
                       <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#C2410C]">
@@ -851,14 +931,14 @@ export function LogEntryModal({
                     maxLength={VALIDATION_LIMITS.NOTE_MAX}
                     placeholder={
                       mode === 'purchase'
-                        ? 'Coffee, groceries, Netflix...'
+                        ? 'Add a note...'
                         : mode === 'income'
-                          ? 'Paycheck, refund...'
-                          : 'Weekly bank check'
+                          ? 'Source or note...'
+                          : 'Balance update note...'
                     }
                     value={note}
                     onChange={(e) => handleNoteChange(e.target.value)}
-                    className="w-full px-3 h-8 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                    className="w-full px-3 h-9 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
                   />
                 </div>
               )}
@@ -873,7 +953,7 @@ export function LogEntryModal({
                         setShowCustomDate(false);
                         setOpenPanel(null);
                       }}
-                      className={`flex-1 h-8 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                      className={`flex-1 h-8.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
                         isToday
                           ? 'bg-[#FF5500] border-[#FF5500] text-white font-semibold'
                           : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -888,7 +968,7 @@ export function LogEntryModal({
                         setShowCustomDate(false);
                         setOpenPanel(null);
                       }}
-                      className={`flex-1 h-8 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                      className={`flex-1 h-8.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
                         isYesterday
                           ? 'bg-[#FF5500] border-[#FF5500] text-white font-semibold'
                           : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -899,7 +979,7 @@ export function LogEntryModal({
                     <button
                       type="button"
                       onClick={() => setShowCustomDate(true)}
-                      className={`px-3 h-8 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                      className={`px-3 h-8.5 rounded-lg border text-xs font-medium cursor-pointer ${
                         showCustomDate
                           ? 'bg-slate-900 border-slate-900 text-white'
                           : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -914,7 +994,7 @@ export function LogEntryModal({
                       required
                       value={entryDate}
                       onChange={(e) => setEntryDate(e.target.value)}
-                      className="w-full px-2.5 h-8 text-xs font-mono tabular-nums bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                      className="w-full px-2.5 h-8.5 text-xs font-mono tabular-nums bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
                     />
                   )}
                 </div>
@@ -930,7 +1010,7 @@ export function LogEntryModal({
                           key={val}
                           type="button"
                           onClick={() => handleAddQuickAmount(val)}
-                          className="flex-1 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#FFF2EB] hover:border-[#FFD0B8] hover:text-[#C2410C] font-mono text-xs font-semibold text-slate-700 tabular-nums transition-colors cursor-pointer"
+                          className="flex-1 h-8.5 rounded-lg border border-slate-200 bg-white hover:bg-[#FFF2EB] hover:border-[#FFD0B8] hover:text-[#C2410C] font-mono text-xs font-semibold text-slate-700 tabular-nums transition-colors cursor-pointer"
                         >
                           +{val >= 1000 ? `${val / 1000}k` : val}
                         </button>
@@ -950,7 +1030,7 @@ export function LogEntryModal({
                             key={preset.key}
                             type="button"
                             onClick={() => handleApplyPreset(preset)}
-                            className="inline-flex items-center justify-between gap-1.5 px-2.5 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#FFF2EB] hover:border-[#FFD0B8] text-[11px] transition-colors cursor-pointer min-w-0"
+                            className="inline-flex items-center justify-between gap-1.5 px-2.5 h-8.5 rounded-lg border border-slate-200 bg-white hover:bg-[#FFF2EB] hover:border-[#FFD0B8] text-[11px] transition-colors cursor-pointer min-w-0"
                           >
                             <span className="font-medium text-slate-800 truncate">
                               {preset.label}
@@ -964,7 +1044,7 @@ export function LogEntryModal({
                     </div>
                   )}
 
-                  {mode === 'purchase' && activeBudget && activeBudgetProgress && (
+                  {activeBudget && activeBudgetProgress && (
                     <p className="text-[10px] text-slate-500">
                       Active budget: <span className="font-semibold text-slate-800">{activeBudget.name}</span> (
                       {formatDateRangeShort(activeBudget.startDate, activeBudget.endDate)})
@@ -975,11 +1055,11 @@ export function LogEntryModal({
             </div>
           )}
 
-          <div className="px-3 py-2 border-t border-slate-100 shrink-0 bg-white flex items-center justify-end">
+          <div className="px-3.5 py-2.5 border-t border-slate-100 shrink-0 bg-white flex items-center justify-end pb-[max(0.625rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
               onClick={onClose}
-              className="w-full h-8 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 rounded-lg transition-colors cursor-pointer"
+              className="w-full h-10 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>

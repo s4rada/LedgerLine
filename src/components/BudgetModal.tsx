@@ -9,6 +9,7 @@ import {
 import { formatDateRangeShort, todayIsoDate } from '../lib/format';
 import { getCurrencySymbol, shiftIsoDate } from '../lib/quickLog';
 import type { SaveBudgetInput } from '../lib/budgetService';
+import { useSheetSwipe } from '../hooks/useSheetSwipe';
 
 interface BudgetModalProps {
   open: boolean;
@@ -65,6 +66,7 @@ export function BudgetModal({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement | null>(null);
+  const { backdropRef, sheetRef } = useSheetSwipe(open, onClose);
 
   const presets = useMemo(() => {
     const wk = getCurrentWeekRange(todayIso);
@@ -210,7 +212,8 @@ export function BudgetModal({
 
   return (
     <div
-      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] sm:p-4"
+      ref={backdropRef}
+      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="budget-modal-title"
@@ -218,7 +221,10 @@ export function BudgetModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="ll-sheet w-full sm:max-w-sm bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[85dvh] flex flex-col">
+      <div
+        ref={sheetRef}
+        className="ll-sheet w-full sm:max-w-sm bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[85dvh] flex flex-col"
+      >
         <div
           className="sm:hidden w-9 h-1 bg-slate-300 rounded-full mx-auto mt-1.5 shrink-0"
           aria-hidden="true"

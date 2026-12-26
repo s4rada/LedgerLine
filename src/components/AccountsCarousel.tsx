@@ -263,25 +263,29 @@ export const AccountsCarousel = memo(function AccountsCarousel({
                   <ChevronRight className="w-3 h-3 text-[#FF5500]/60 group-hover:text-[#FF5500] shrink-0 transition-colors" />
                 </div>
 
-                <p
-                  className={`inline-flex items-center gap-0.5 text-[10px] font-mono font-medium tabular-nums ${
-                    m.deltaAmount > 0.004
-                      ? 'text-emerald-700'
-                      : m.deltaAmount < -0.004
-                        ? 'text-red-700'
-                        : 'text-slate-500'
-                  }`}
-                >
-                  {m.deltaAmount > 0.004 ? (
-                    <ArrowUpRight className="w-2.5 h-2.5 shrink-0" />
-                  ) : m.deltaAmount < -0.004 ? (
-                    <ArrowDownRight className="w-2.5 h-2.5 shrink-0" />
-                  ) : null}
-                  <span className="truncate">
-                    {formatMoney(m.deltaAmount, currency, { signed: true, compact: true })} (
-                    {formatPercent(m.deltaPercent, true)})
-                  </span>
-                </p>
+                {acc.trackStartingTotal === false ? (
+                  <p className="text-[10px] font-medium text-slate-400">Live total</p>
+                ) : (
+                  <p
+                    className={`inline-flex items-center gap-0.5 text-[10px] font-mono font-medium tabular-nums ${
+                      m.deltaAmount > 0.004
+                        ? 'text-emerald-700'
+                        : m.deltaAmount < -0.004
+                          ? 'text-red-700'
+                          : 'text-slate-500'
+                    }`}
+                  >
+                    {m.deltaAmount > 0.004 ? (
+                      <ArrowUpRight className="w-2.5 h-2.5 shrink-0" />
+                    ) : m.deltaAmount < -0.004 ? (
+                      <ArrowDownRight className="w-2.5 h-2.5 shrink-0" />
+                    ) : null}
+                    <span className="truncate">
+                      {formatMoney(m.deltaAmount, currency, { signed: true, compact: true })} (
+                      {formatPercent(m.deltaPercent, true)})
+                    </span>
+                  </p>
+                )}
 
                 <div className="mt-1.5 flex items-center gap-1.5">
                   <div className="flex-1 h-1 bg-slate-100 rounded-full overflow-hidden">

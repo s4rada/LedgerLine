@@ -7,6 +7,7 @@ import {
   type LedgerEntry,
 } from '../types/budget';
 import { formatMoney, isAccountIncluded, roundMoney } from '../lib/format';
+import { useSheetSwipe } from '../hooks/useSheetSwipe';
 
 interface DaySpendingModalProps {
   isoDate: string | null;
@@ -45,6 +46,7 @@ export function DaySpendingModal({
   onDeleteEntry,
 }: DaySpendingModalProps) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const { backdropRef, sheetRef } = useSheetSwipe(Boolean(isoDate), onClose);
 
   const accountMap = useMemo(() => {
     const map = new Map<string, Account>();
@@ -86,7 +88,8 @@ export function DaySpendingModal({
 
   return (
     <div
-      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] sm:p-4"
+      ref={backdropRef}
+      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="day-spending-title"
@@ -94,7 +97,10 @@ export function DaySpendingModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="ll-sheet w-full sm:max-w-sm bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[82dvh] flex flex-col">
+      <div
+        ref={sheetRef}
+        className="ll-sheet w-full sm:max-w-sm bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[82dvh] flex flex-col"
+      >
         <div className="sm:hidden w-9 h-1 bg-slate-300 rounded-full mx-auto mt-1.5 shrink-0" aria-hidden="true" />
 
         <div className="px-4 py-2.5 border-b border-slate-100 shrink-0">

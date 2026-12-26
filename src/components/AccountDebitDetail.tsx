@@ -248,7 +248,7 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
                 className="text-left group cursor-pointer min-w-0"
               >
                 <p className="text-[10px] uppercase tracking-[0.12em] text-white/75">
-                  Current total
+                  {account.trackStartingTotal === false ? 'Live total' : 'Current total'}
                 </p>
                 <p className="font-mono text-2xl sm:text-3xl font-bold text-white tabular-nums tracking-tight leading-tight group-hover:underline truncate">
                   {formatMoney(account.currentBalance, currency)}

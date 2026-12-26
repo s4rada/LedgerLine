@@ -27,10 +27,12 @@ import { auth, googleProvider, wakeFirestoreNetwork } from './lib/firebase';
 import {
   clearLastUsedAccountId,
   clearSummaryCache,
+  getBudgetBehaviorSettings,
   getHideTotal,
   getThemeMode,
   loadSummaryCache,
   saveSummaryCache,
+  setBudgetBehaviorSettings,
   setHideTotal,
   setThemeMode,
   type CachedCoverSummary,
@@ -56,6 +58,7 @@ import {
   toggleAccountIncludeInTotal,
   updateAccount,
   updateBudget,
+  updateUserBudgetBehavior,
   updateUserCurrency,
   type CreateAccountInput,
   type EditEntryInput,
@@ -76,7 +79,9 @@ import {
   roundMoney,
 } from './lib/format';
 import {
+  DEFAULT_BUDGET_BEHAVIOR,
   type Account,
+  type BudgetBehaviorSettings,
   type BudgetStatus,
   type CurrencyCode,
   type LedgerEntry,
@@ -250,13 +255,15 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const [bottomCardPage, setBottomCardPage] = useState<'budget' | 'total'>('budget');
   const [hideTotal, setHideTotalState] = useState<boolean>(() => getHideTotal());
   const [themeMode, setThemeModeState] = useState<ThemeMode>(() => getThemeMode());
+  const [budgetBehavior, setBudgetBehavior] = useState<BudgetBehaviorSettings>(() =>
+    getBudgetBehaviorSettings(),
+  );
   const [cachedSummary, setCachedSummary] = useState<CachedCoverSummary | null>(null);
   const [lastSavedToast, setLastSavedToast] = useState<LoggedEntryResult | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const page1Ref = useRef<HTMLDivElement | null>(null);
   const verticalTrackRef = useRef<HTMLDivElement | null>(null);
   const homeMainRef = useRef<HTMLElement | null>(null);
-  const transitionLockUntilRef = useRef<number>(0);
   const lastNonZeroScrollAtRef = useRef<number>(0);
 
   // Morphing logo refs & metrics across Cover (Display 1) <-> Header (Display 2)
@@ -286,6 +293,31 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const morphSubtitleRef = useRef<HTMLSpanElement | null>(null);
   const bottomCardSectionRef = useRef<HTMLElement | null>(null);
   const logoMetricsRef = useRef<LogoMetrics | null>(null);
+  const lastMorphRef = useRef<{
+    morphTransform: string;
+    morphWidth: string;
+    arrowWidth: string;
+    shaftHeight: string;
+    strokeWidth: string;
+    subOpacity: string;
+    subTransform: string;
+    cardTransform: string;
+    cardOpacity: string;
+    cardPointer: string;
+    staticHidden: boolean;
+  }>({
+    morphTransform: '',
+    morphWidth: '',
+    arrowWidth: '',
+    shaftHeight: '',
+    strokeWidth: '',
+    subOpacity: '',
+    subTransform: '',
+    cardTransform: '',
+    cardOpacity: '',
+    cardPointer: '',
+    staticHidden: false,
+  });
 
   const springPosRef = useRef<number>(0);
   const springVelRef = useRef<number>(0);
@@ -367,9 +399,14 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     };
 
     logoMetricsRef.current = metrics;
+    lastMorphRef.current.morphTransform = '';
 
     if (morphLogoRef.current && w0 > 0) {
-      morphLogoRef.current.style.width = `${w0}px`;
+      const nextW = `${w0.toFixed(1)}px`;
+      if (lastMorphRef.current.morphWidth !== nextW) {
+        lastMorphRef.current.morphWidth = nextW;
+        morphLogoRef.current.style.width = nextW;
+      }
     }
 
     return metrics;
@@ -398,95 +435,131 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     let curScale: number;
 
     if (posPx > 0) {
-      // Rubberbanding down past Cover: stick with Cover 1:1
       curX = metrics.x0;
       curY = metrics.y0 + posPx;
       curScale = 1;
     } else if (posPx < -h) {
-      // Rubberbanding up past Home: stick with Header 1:1
       curX = metrics.x1;
       curY = metrics.y1 + (posPx + h);
       curScale = metrics.scale1;
     } else {
-      // Interpolating between Cover and Home
       curX = metrics.x0 + (metrics.x1 - metrics.x0) * smoothT;
       curY = metrics.y0 + (metrics.y1 - metrics.y0) * smoothT;
       curScale = 1 + (metrics.scale1 - 1) * smoothT;
     }
 
-    morphEl.style.opacity = '1';
-    morphEl.style.transform = `translate3d(${curX}px, ${curY}px, 0) scale(${curScale})`;
-    // Hide the fallback static cover anchor only once the live morphing logo is painted on top
-    if (coverLogoAnchorRef.current) {
-      coverLogoAnchorRef.current.style.opacity = '0';
-    }
-    if (coverSubtitleAnchorRef.current) {
-      coverSubtitleAnchorRef.current.style.opacity = '0';
+    const cache = lastMorphRef.current;
+    const nextTransform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, 0) scale(${curScale.toFixed(4)})`;
+    if (cache.morphTransform !== nextTransform) {
+      cache.morphTransform = nextTransform;
+      morphEl.style.transform = nextTransform;
     }
 
-    // Morph container width interpolation: contracts from wide cover width down to resting header button width
+    if (!cache.staticHidden) {
+      cache.staticHidden = true;
+      morphEl.style.opacity = '1';
+      if (coverLogoAnchorRef.current) {
+        coverLogoAnchorRef.current.style.opacity = '0';
+      }
+      if (coverSubtitleAnchorRef.current) {
+        coverSubtitleAnchorRef.current.style.opacity = '0';
+      }
+    }
+
     if (metrics.scale1 > 0 && metrics.w1 > 0 && metrics.w0 > 0) {
       const targetUnscaledLogoW = metrics.w1 / metrics.scale1;
       const curLogoW = metrics.w0 + (targetUnscaledLogoW - metrics.w0) * smoothT;
-      morphEl.style.width = `${curLogoW.toFixed(1)}px`;
+      const nextWidth = `${curLogoW.toFixed(1)}px`;
+      if (cache.morphWidth !== nextWidth) {
+        cache.morphWidth = nextWidth;
+        morphEl.style.width = nextWidth;
+      }
     }
 
-    // Arrow width interpolation: contracts from wide cover reach into compact header arrow
     if (morphArrowRef.current && metrics.coverArrowWidth > 0 && metrics.headerArrowWidth > 0) {
       const targetUnscaledArrowW = metrics.headerArrowWidth / metrics.scale1;
       const curArrowW =
         metrics.coverArrowWidth + (targetUnscaledArrowW - metrics.coverArrowWidth) * smoothT;
-      morphArrowRef.current.style.width = `${curArrowW}px`;
+      const nextArrowW = `${curArrowW.toFixed(1)}px`;
+      if (cache.arrowWidth !== nextArrowW) {
+        cache.arrowWidth = nextArrowW;
+        morphArrowRef.current.style.width = nextArrowW;
+      }
     }
 
-    // Arrow stroke & path interpolation: smooth transition from 3.25px to 1.85px
     if (morphShaftRef.current) {
       const targetUnscaledShaftH = 1.85 / metrics.scale1;
       const curShaftH = 3.25 + (targetUnscaledShaftH - 3.25) * smoothT;
-      morphShaftRef.current.style.height = `${curShaftH}px`;
+      const nextShaftH = `${curShaftH.toFixed(2)}px`;
+      if (cache.shaftHeight !== nextShaftH) {
+        cache.shaftHeight = nextShaftH;
+        morphShaftRef.current.style.height = nextShaftH;
+      }
     }
     if (morphPathRef.current) {
       const curStroke = 3.25 + (1.85 - 3.25) * smoothT;
-      morphPathRef.current.setAttribute('stroke-width', curStroke.toFixed(2));
+      const nextStroke = curStroke.toFixed(2);
+      if (cache.strokeWidth !== nextStroke) {
+        cache.strokeWidth = nextStroke;
+        morphPathRef.current.setAttribute('stroke-width', nextStroke);
+      }
     }
 
-    // Subtitle ("Track your finances"): fades out in the first 35% of scroll
     if (morphSubtitleRef.current) {
-      const subOpacity = Math.max(0, 1 - rawT * 2.85);
-      morphSubtitleRef.current.style.opacity = subOpacity.toFixed(3);
-      morphSubtitleRef.current.style.transform = `translate3d(0, ${rawT * -8}px, 0)`;
+      const subOpacity = Math.max(0, 1 - rawT * 2.85).toFixed(3);
+      const subTransform = `translate3d(0, ${(rawT * -8).toFixed(1)}px, 0)`;
+      if (cache.subOpacity !== subOpacity) {
+        cache.subOpacity = subOpacity;
+        morphSubtitleRef.current.style.opacity = subOpacity;
+      }
+      if (cache.subTransform !== subTransform) {
+        cache.subTransform = subTransform;
+        morphSubtitleRef.current.style.transform = subTransform;
+      }
     }
 
-    // Bottom card section: shrinks down vertically as you scroll, consumed by neon orange
     const bottomCardSection = bottomCardSectionRef.current;
     if (bottomCardSection) {
       let shrinkRatio = 1;
       if (posPx < 0) {
-        // Scrolling from Cover (posPx = 0) towards Home (posPx = -h)
-        // Fully shrinks within the first 35% of the scroll so it never overlaps with the animating logo
         const t = Math.min(1, Math.max(0, -posPx / (h * 0.35)));
         shrinkRatio = 1 - t;
       } else if (posPx > 0) {
-        // Pulling down past Cover (posPx > 0)
         const t = Math.min(1, posPx / (h * 0.22));
         shrinkRatio = 1 - t;
       }
 
-      // Smooth Hermite curve
       const smoothShrink = shrinkRatio * shrinkRatio * (3 - 2 * shrinkRatio);
 
+      let cardTransform: string;
+      let cardOpacity: string;
+      let cardPointer: string;
+
       if (smoothShrink >= 0.999) {
-        bottomCardSection.style.transform = 'none';
-        bottomCardSection.style.opacity = '1';
-        bottomCardSection.style.pointerEvents = 'auto';
+        cardTransform = 'none';
+        cardOpacity = '1';
+        cardPointer = 'auto';
       } else if (smoothShrink <= 0.001) {
-        bottomCardSection.style.transform = 'scaleY(0)';
-        bottomCardSection.style.opacity = '0';
-        bottomCardSection.style.pointerEvents = 'none';
+        cardTransform = 'scaleY(0)';
+        cardOpacity = '0';
+        cardPointer = 'none';
       } else {
-        bottomCardSection.style.transform = `scaleY(${smoothShrink.toFixed(4)}) translate3d(0, ${((1 - smoothShrink) * 20).toFixed(1)}px, 0)`;
-        bottomCardSection.style.opacity = Math.max(0, (smoothShrink - 0.05) / 0.95).toFixed(3);
-        bottomCardSection.style.pointerEvents = smoothShrink < 0.2 ? 'none' : 'auto';
+        cardTransform = `scaleY(${smoothShrink.toFixed(4)}) translate3d(0, ${((1 - smoothShrink) * 20).toFixed(1)}px, 0)`;
+        cardOpacity = Math.max(0, (smoothShrink - 0.05) / 0.95).toFixed(3);
+        cardPointer = smoothShrink < 0.2 ? 'none' : 'auto';
+      }
+
+      if (cache.cardTransform !== cardTransform) {
+        cache.cardTransform = cardTransform;
+        bottomCardSection.style.transform = cardTransform;
+      }
+      if (cache.cardOpacity !== cardOpacity) {
+        cache.cardOpacity = cardOpacity;
+        bottomCardSection.style.opacity = cardOpacity;
+      }
+      if (cache.cardPointer !== cardPointer) {
+        cache.cardPointer = cardPointer;
+        bottomCardSection.style.pointerEvents = cardPointer;
       }
     }
   };
@@ -576,6 +649,8 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     if (!isHomeViewportVisible) {
       wasShowingViewportRef.current = false;
       logoMetricsRef.current = null;
+      lastMorphRef.current.staticHidden = false;
+      lastMorphRef.current.morphTransform = '';
       stopSpring();
       return;
     }
@@ -592,7 +667,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       springVelRef.current = 0;
       paintTrack(target, 0);
     } else {
-      transitionLockUntilRef.current = Date.now() + 420;
       launchSpring(target);
     }
 
@@ -675,7 +749,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     };
 
     const triggerSwitch = (nextMode: HomeMode, initialVelPxPerSec = 0) => {
-      transitionLockUntilRef.current = Date.now() + 420;
       const h = getViewportHeight();
       const target = nextMode === 'expanded' ? -h : 0;
       if (initialVelPxPerSec !== 0) {
@@ -813,11 +886,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       if (target?.closest('[role="dialog"], nav')) return;
 
       const now = Date.now();
-      if (now < transitionLockUntilRef.current && !wheelGestureActive) {
-        e.preventDefault();
-        return;
-      }
-
       const h = getViewportHeight();
       const mainEl = homeMainRef.current;
       const atTop = !mainEl || mainEl.scrollTop <= 1;
@@ -880,6 +948,75 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     };
   }, [isHomeViewportVisible, homeMode, homePage, anyModalOpen]);
 
+  // iOS-style horizontal swipe navigation across non-Home tabs (instant, interruptible, respects inner scrollers & AccountDetail back-swipe)
+  useEffect(() => {
+    if (activeTab === 'home' || anyModalOpen || dataLoading) return;
+
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let tracking = false;
+
+    const isInsideScrollableX = (node: HTMLElement | null): boolean => {
+      let cur = node;
+      while (cur && cur !== document.body) {
+        if (cur.dataset.noPager === 'true') return true;
+        if (cur.scrollWidth > cur.clientWidth + 4) {
+          const style = window.getComputedStyle(cur);
+          if (style.overflowX === 'auto' || style.overflowX === 'scroll') return true;
+        }
+        cur = cur.parentElement;
+      }
+      return false;
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [role="dialog"], nav')) return;
+      if (isInsideScrollableX(target)) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      startTime = performance.now();
+      tracking = true;
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!tracking) return;
+      tracking = false;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      const elapsed = performance.now() - startTime;
+      if (elapsed > 650 || Math.abs(dx) < 58 || Math.abs(dx) < Math.abs(dy) * 1.45) return;
+
+      const order: NavTab[] = ['home', 'analytics', 'accounts', 'settings'];
+      const curIdx = order.indexOf(activeTab);
+      if (curIdx < 0) return;
+
+      const nextIdx = dx > 0 ? curIdx - 1 : curIdx + 1;
+      if (nextIdx < 0 || nextIdx >= order.length) return;
+      const nextTab = order[nextIdx];
+      preloadNavTab(nextTab);
+      setActiveTab(nextTab);
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    };
+
+    const onTouchCancel = () => {
+      tracking = false;
+    };
+
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchCancel);
+    };
+  }, [activeTab, anyModalOpen, dataLoading]);
+
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) {
@@ -933,6 +1070,14 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const handleThemeModeChange = (mode: ThemeMode) => {
     setThemeModeState(mode);
     setThemeMode(mode);
+  };
+
+  const handleBudgetBehaviorChange = async (next: BudgetBehaviorSettings) => {
+    setBudgetBehavior(next);
+    setBudgetBehaviorSettings(next);
+    if (uid) {
+      await updateUserBudgetBehavior(uid, next);
+    }
   };
 
   useEffect(() => {
@@ -1033,6 +1178,14 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
           if (cancelled) return;
           setCurrency(prefs.currency);
           setSeededDemo(prefs.seededDemo);
+          const nextBehavior: BudgetBehaviorSettings = {
+            incomeRestoresBudget:
+              prefs.incomeRestoresBudget ?? DEFAULT_BUDGET_BEHAVIOR.incomeRestoresBudget,
+            adjustmentsAffectBudget:
+              prefs.adjustmentsAffectBudget ?? DEFAULT_BUDGET_BEHAVIOR.adjustmentsAffectBudget,
+          };
+          setBudgetBehavior(nextBehavior);
+          setBudgetBehaviorSettings(nextBehavior);
         })
         .catch((err) => {
           if (cancelled) return;
@@ -1137,7 +1290,12 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
   const summary = useMemo(() => {
     const totalCurrent = roundMoney(scopedAccounts.reduce((s, a) => s + a.currentBalance, 0));
-    const totalStarting = roundMoney(scopedAccounts.reduce((s, a) => s + a.startingBalance, 0));
+    const totalStarting = roundMoney(
+      scopedAccounts.reduce(
+        (s, a) => s + (a.trackStartingTotal === false ? a.currentBalance : a.startingBalance),
+        0,
+      ),
+    );
     const totalDelta = roundMoney(totalCurrent - totalStarting);
     const totalDeltaPct = totalStarting !== 0 ? (totalDelta / Math.abs(totalStarting)) * 100 : 0;
 
@@ -1190,8 +1348,11 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   }, [budgets]);
 
   const activeBudgetProgress = useMemo(
-    () => (activeBudget ? computeBudgetProgress(activeBudget, accounts, entries) : null),
-    [activeBudget, accounts, entries],
+    () =>
+      activeBudget
+        ? computeBudgetProgress(activeBudget, accounts, entries, undefined, budgetBehavior)
+        : null,
+    [activeBudget, accounts, entries, budgetBehavior],
   );
 
   useEffect(() => {
@@ -1327,6 +1488,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       category: result.category,
       note: result.note,
       entryDate: result.entryDate,
+      ...(typeof result.affectsBudget === 'boolean' ? { affectsBudget: result.affectsBudget } : {}),
       createdAt: null as unknown as LedgerEntry['createdAt'],
     };
 
@@ -1419,6 +1581,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       category: 'Balance Update',
       note: queued.note,
       entryDate: queued.entryDate,
+      ...(typeof queued.affectsBudget === 'boolean' ? { affectsBudget: queued.affectsBudget } : {}),
       createdAt: null as unknown as LedgerEntry['createdAt'],
     };
 
@@ -2607,6 +2770,8 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                     }}
                     themeMode={themeMode}
                     onChangeThemeMode={handleThemeModeChange}
+                    budgetBehavior={budgetBehavior}
+                    onChangeBudgetBehavior={handleBudgetBehaviorChange}
                     userDisplayName={user.displayName}
                     userEmail={user.email}
                     isGuest={user.isAnonymous}
@@ -2776,6 +2941,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                   accounts={accounts}
                                   entries={entries}
                                   currency={currency}
+                                  budgetBehavior={budgetBehavior}
                                   onAddBudget={openAddBudget}
                                   onEditBudget={openEditBudget}
                                   onForecast={(b) => openForecast(b)}
@@ -2907,6 +3073,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             open={accountModalOpen}
             currency={currency}
             editingAccount={editingAccount}
+            adjustmentAffectsBudget={budgetBehavior.adjustmentsAffectBudget}
             onClose={() => setAccountModalOpen(false)}
             onCreate={handleCreateAccount}
             onUpdate={handleUpdateAccount}
@@ -2999,6 +3166,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             accounts={accounts}
             entries={entries}
             budget={forecastBudget}
+            budgetBehavior={budgetBehavior}
             fallbackAmount={Math.max(0, summary.totalCurrent)}
             onClose={() => setForecastOpen(false)}
           />
@@ -3017,6 +3185,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             editingEntry={editingEntry}
             activeBudget={activeBudget}
             activeBudgetProgress={activeBudgetProgress}
+            budgetBehavior={budgetBehavior}
             onClose={() => {
               setLogModalOpen(false);
               setEditingEntry(null);
@@ -3034,6 +3203,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             open={adjustAccount !== null}
             currency={currency}
             account={adjustAccount}
+            budgetBehavior={budgetBehavior}
             onClose={() => setAdjustAccount(null)}
             onSubmit={handleDirectBalance}
           />

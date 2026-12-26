@@ -1,10 +1,12 @@
-import type {
-  Account,
-  AccountMetrics,
-  BudgetProgress,
-  CurrencyCode,
-  LedgerEntry,
-  TimeBudget,
+import {
+  DEFAULT_BUDGET_BEHAVIOR,
+  type Account,
+  type AccountMetrics,
+  type BudgetBehaviorSettings,
+  type BudgetProgress,
+  type CurrencyCode,
+  type LedgerEntry,
+  type TimeBudget,
 } from '../types/budget';
 
 const moneyFormatterCache = new Map<string, Intl.NumberFormat>();
@@ -85,10 +87,11 @@ export function computeAccountMetrics(
   account: Account,
   entriesForAccount: LedgerEntry[],
 ): AccountMetrics {
-  const starting = account.startingBalance;
+  const trackStart = account.trackStartingTotal !== false;
+  const starting = trackStart ? account.startingBalance : account.currentBalance;
   const current = account.currentBalance;
-  const deltaAmount = roundMoney(current - starting);
-  const deltaPercent = starting !== 0 ? (deltaAmount / Math.abs(starting)) * 100 : 0;
+  const deltaAmount = trackStart ? roundMoney(current - starting) : 0;
+  const deltaPercent = trackStart && starting !== 0 ? (deltaAmount / Math.abs(starting)) * 100 : 0;
 
   let totalSpent = 0;
   let totalIncome = 0;
@@ -111,10 +114,13 @@ export function computeAccountMetrics(
   const floorBalance = roundMoney(starting - thresholdBudget);
 
   // In 'loss' mode, usage is how far current balance has dropped below startingBalance (never negative).
+  // When starting total tracking is disabled, there is no starting drop baseline.
   // In 'spend' mode, usage is cumulative outflows (purchases + negative adjustments).
   const usedAmount =
     account.thresholdMode === 'loss'
-      ? roundMoney(Math.max(0, starting - current))
+      ? trackStart
+        ? roundMoney(Math.max(0, starting - current))
+        : 0
       : totalSpent;
 
   const rawGoal = account.goalTarget;
@@ -413,29 +419,41 @@ export function formatDateRangeShort(startIso: string, endIso: string): string {
   return `${formatShortDate(startIso)} – ${formatShortDate(endIso)}`;
 }
 
+export function doesEntryAffectBudget(
+  entry: Pick<LedgerEntry, 'kind' | 'affectsBudget'>,
+  behaviorSettings: BudgetBehaviorSettings = DEFAULT_BUDGET_BEHAVIOR,
+): boolean {
+  if (typeof entry.affectsBudget === 'boolean') return entry.affectsBudget;
+  if (entry.kind === 'purchase') return true;
+  if (entry.kind === 'income') return behaviorSettings.incomeRestoresBudget;
+  return behaviorSettings.adjustmentsAffectBudget;
+}
+
 export function computeBudgetProgress(
   budget: TimeBudget,
   accounts: Account[],
   entries: LedgerEntry[],
   todayIso = todayIsoDate(),
+  behaviorSettings: BudgetBehaviorSettings = DEFAULT_BUDGET_BEHAVIOR,
 ): BudgetProgress {
   const includedIds = new Set(accounts.filter(isAccountIncluded).map((a) => a.id));
-  let spent = 0;
+  let netSpent = 0;
   let entryCount = 0;
 
   for (const e of entries) {
-    if (e.kind !== 'purchase') continue;
     if (e.entryDate < budget.startDate || e.entryDate > budget.endDate) continue;
     if (budget.accountId === 'all') {
       if (includedIds.size > 0 && !includedIds.has(e.accountId)) continue;
     } else if (e.accountId !== budget.accountId) {
       continue;
     }
-    spent += Math.abs(e.amount);
+    if (!doesEntryAffectBudget(e, behaviorSettings)) continue;
+    // Purchases/negative adjustments increase spent; income/positive adjustments restore spent back to 0.
+    netSpent += -e.amount;
     entryCount += 1;
   }
 
-  spent = roundMoney(spent);
+  const spent = Math.max(0, roundMoney(netSpent));
   const remaining = roundMoney(budget.amount - spent);
   const pctUsed = budget.amount > 0 ? (spent / budget.amount) * 100 : 0;
   const totalDays = Math.max(1, diffIsoDays(budget.startDate, budget.endDate) + 1);

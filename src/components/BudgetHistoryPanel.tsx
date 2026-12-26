@@ -1,6 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Archive, CalendarClock, Pencil, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
-import type { Account, CurrencyCode, LedgerEntry, TimeBudget } from '../types/budget';
+import {
+  DEFAULT_BUDGET_BEHAVIOR,
+  type Account,
+  type BudgetBehaviorSettings,
+  type CurrencyCode,
+  type LedgerEntry,
+  type TimeBudget,
+} from '../types/budget';
 import { computeBudgetProgress, formatDateRangeShort, formatMoney, todayIsoDate } from '../lib/format';
 
 interface BudgetHistoryPanelProps {
@@ -8,6 +15,7 @@ interface BudgetHistoryPanelProps {
   accounts: Account[];
   entries: LedgerEntry[];
   currency: CurrencyCode;
+  budgetBehavior?: BudgetBehaviorSettings;
   onAddBudget: () => void;
   onEditBudget: (budget: TimeBudget) => void;
   onForecast?: (budget: TimeBudget) => void;
@@ -22,6 +30,7 @@ export function BudgetHistoryPanel({
   accounts,
   entries,
   currency,
+  budgetBehavior = DEFAULT_BUDGET_BEHAVIOR,
   onAddBudget,
   onEditBudget,
   onForecast,
@@ -44,9 +53,9 @@ export function BudgetHistoryPanel({
     () =>
       budgets.map((budget) => ({
         budget,
-        progress: computeBudgetProgress(budget, accounts, entries, todayIso),
+        progress: computeBudgetProgress(budget, accounts, entries, todayIso, budgetBehavior),
       })),
-    [budgets, accounts, entries, todayIso],
+    [budgets, accounts, entries, todayIso, budgetBehavior],
   );
 
   const filtered = useMemo(() => {

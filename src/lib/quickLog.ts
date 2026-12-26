@@ -1,6 +1,8 @@
 import {
+  DEFAULT_BUDGET_BEHAVIOR,
   INCOME_CATEGORIES,
   PURCHASE_CATEGORIES,
+  type BudgetBehaviorSettings,
   type CurrencyCode,
   type LedgerEntry,
 } from '../types/budget';
@@ -8,7 +10,36 @@ import { roundMoney } from './format';
 
 const LAST_ACCOUNT_KEY = 'ledgerline_last_account_id';
 const HIDE_TOTAL_KEY = 'ledgerline_hide_total';
+const BUDGET_BEHAVIOR_KEY = 'ledgerline_budget_behavior';
 const SUMMARY_CACHE_PREFIX = 'ledgerline_cover_cache_';
+
+export function getBudgetBehaviorSettings(): BudgetBehaviorSettings {
+  try {
+    const raw = window.localStorage.getItem(BUDGET_BEHAVIOR_KEY);
+    if (!raw) return DEFAULT_BUDGET_BEHAVIOR;
+    const parsed = JSON.parse(raw) as Partial<BudgetBehaviorSettings>;
+    return {
+      incomeRestoresBudget:
+        typeof parsed.incomeRestoresBudget === 'boolean'
+          ? parsed.incomeRestoresBudget
+          : DEFAULT_BUDGET_BEHAVIOR.incomeRestoresBudget,
+      adjustmentsAffectBudget:
+        typeof parsed.adjustmentsAffectBudget === 'boolean'
+          ? parsed.adjustmentsAffectBudget
+          : DEFAULT_BUDGET_BEHAVIOR.adjustmentsAffectBudget,
+    };
+  } catch {
+    return DEFAULT_BUDGET_BEHAVIOR;
+  }
+}
+
+export function setBudgetBehaviorSettings(next: BudgetBehaviorSettings): void {
+  try {
+    window.localStorage.setItem(BUDGET_BEHAVIOR_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 export function getHideTotal(): boolean {
   try {

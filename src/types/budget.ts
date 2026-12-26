@@ -81,10 +81,22 @@ export const VALIDATION_LIMITS = {
   MAX_THRESHOLD: 100,
 } as const;
 
+export interface BudgetBehaviorSettings {
+  incomeRestoresBudget: boolean;
+  adjustmentsAffectBudget: boolean;
+}
+
+export const DEFAULT_BUDGET_BEHAVIOR: BudgetBehaviorSettings = {
+  incomeRestoresBudget: true,
+  adjustmentsAffectBudget: false,
+};
+
 export interface UserPreferences {
   userId: string;
   currency: CurrencyCode;
   seededDemo: boolean;
+  incomeRestoresBudget?: boolean;
+  adjustmentsAffectBudget?: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -97,6 +109,7 @@ export interface Account {
   type: AccountType;
   startingBalance: number;
   currentBalance: number;
+  trackStartingTotal?: boolean;
   thresholdPercent: number;
   thresholdMode: ThresholdMode;
   goalTarget?: number | null;
@@ -117,6 +130,7 @@ export interface LedgerEntry {
   category: string;
   note: string;
   entryDate: string;
+  affectsBudget?: boolean;
   createdAt: Timestamp;
 }
 

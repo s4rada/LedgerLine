@@ -22,6 +22,7 @@ import {
   VALIDATION_LIMITS,
   type Account,
   type AccountType,
+  type BudgetBehaviorSettings,
   type BudgetStatus,
   type CurrencyCode,
   type EntryKind,
@@ -67,6 +68,22 @@ export async function updateUserCurrency(uid: string, currency: CurrencyCode): P
   try {
     await updateDoc(doc(db, 'users', uid), {
       currency,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateUserBudgetBehavior(
+  uid: string,
+  settings: BudgetBehaviorSettings,
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      incomeRestoresBudget: settings.incomeRestoresBudget,
+      adjustmentsAffectBudget: settings.adjustmentsAffectBudget,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -182,6 +199,7 @@ export interface CreateAccountInput {
   institution: string;
   type: AccountType;
   startingBalance: number;
+  trackStartingTotal?: boolean;
   thresholdPercent: number;
   thresholdMode: ThresholdMode;
   goalTarget?: number | null;
@@ -231,6 +249,7 @@ export async function createAccount(uid: string, input: CreateAccountInput): Pro
       type: input.type,
       startingBalance,
       currentBalance: startingBalance,
+      trackStartingTotal: input.trackStartingTotal !== false,
       thresholdPercent,
       thresholdMode: input.thresholdMode,
       goalTarget,
@@ -250,6 +269,10 @@ export interface UpdateAccountInput {
   institution: string;
   type: AccountType;
   startingBalance: number;
+  trackStartingTotal?: boolean;
+  currentBalance?: number;
+  previousCurrentBalance?: number;
+  adjustmentAffectsBudget?: boolean;
   thresholdPercent: number;
   thresholdMode: ThresholdMode;
   goalTarget?: number | null;
@@ -280,14 +303,17 @@ export async function updateAccount(
   );
   const goalTarget = sanitizeOptionalGoal(input.goalTarget);
   const color = VALIDATION_LIMITS.COLOR_PATTERN.test(input.color) ? input.color : '#0F172A';
+  const trackStartingTotal = input.trackStartingTotal !== false;
   const path = `users/${uid}/accounts/${accountId}`;
 
   try {
+    const accountRef = doc(db, 'users', uid, 'accounts', accountId);
     const updateData: Record<string, unknown> = {
       name,
       institution,
       type: input.type,
       startingBalance,
+      trackStartingTotal,
       thresholdPercent,
       thresholdMode: input.thresholdMode,
       goalTarget,
@@ -295,10 +321,51 @@ export async function updateAccount(
       includeInTotal: input.includeInTotal !== false,
       updatedAt: serverTimestamp(),
     };
-    if (input.resetCurrentToStarting) {
+
+    if (!trackStartingTotal && input.currentBalance !== undefined) {
+      const nextCurrent = sanitizeNumber(
+        input.currentBalance,
+        VALIDATION_LIMITS.MIN_AMOUNT,
+        VALIDATION_LIMITS.MAX_AMOUNT,
+        'Current total',
+      );
+      let prevCurrent = input.previousCurrentBalance;
+      if (prevCurrent === undefined) {
+        const snap = await getDoc(accountRef);
+        prevCurrent = snap.exists() ? (snap.data() as Account).currentBalance : nextCurrent;
+      }
+      prevCurrent = roundMoney(prevCurrent);
+      const delta = roundMoney(nextCurrent - prevCurrent);
+
+      updateData.currentBalance = nextCurrent;
+      if (Math.abs(delta) >= 0.005) {
+        const batch = writeBatch(db);
+        const entryId = makeId('adj');
+        batch.update(accountRef, updateData);
+        const entryData: Record<string, unknown> = {
+          userId: uid,
+          accountId,
+          kind: 'adjustment' as EntryKind,
+          amount: delta,
+          previousBalance: prevCurrent,
+          resultingBalance: nextCurrent,
+          category: 'Balance Update',
+          note: 'Edited current total',
+          entryDate: todayIsoDate(),
+          createdAt: serverTimestamp(),
+        };
+        if (typeof input.adjustmentAffectsBudget === 'boolean') {
+          entryData.affectsBudget = input.adjustmentAffectsBudget;
+        }
+        batch.set(doc(db, 'users', uid, 'entries', entryId), entryData);
+        await batch.commit();
+        return;
+      }
+    } else if (trackStartingTotal && input.resetCurrentToStarting) {
       updateData.currentBalance = startingBalance;
     }
-    await updateDoc(doc(db, 'users', uid, 'accounts', accountId), updateData);
+
+    await updateDoc(accountRef, updateData);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -349,6 +416,7 @@ export interface LogEntryInput {
   category: string;
   note: string;
   entryDate: string;
+  affectsBudget?: boolean;
 }
 
 export interface LoggedEntryResult {
@@ -361,6 +429,7 @@ export interface LoggedEntryResult {
   category: string;
   note: string;
   entryDate: string;
+  affectsBudget?: boolean;
 }
 
 export interface QueuedLogEntry {
@@ -407,7 +476,7 @@ export function queueLogEntry(
     accountUpdate.includeInTotal = true;
   }
   batch.update(accountRef, accountUpdate);
-  batch.set(entryRef, {
+  const entryPayload: Record<string, unknown> = {
     userId: uid,
     accountId: input.accountId,
     kind: input.kind as EntryKind,
@@ -418,7 +487,11 @@ export function queueLogEntry(
     note,
     entryDate,
     createdAt: serverTimestamp(),
-  });
+  };
+  if (typeof input.affectsBudget === 'boolean') {
+    entryPayload.affectsBudget = input.affectsBudget;
+  }
+  batch.set(entryRef, entryPayload);
 
   const commit = batch.commit().catch((error) => {
     handleFirestoreError(error, OperationType.WRITE, `users/${uid}/entries/${entryId}`);
@@ -435,6 +508,7 @@ export function queueLogEntry(
       category,
       note,
       entryDate,
+      ...(typeof input.affectsBudget === 'boolean' ? { affectsBudget: input.affectsBudget } : {}),
     },
     commit,
   };
@@ -462,6 +536,7 @@ export interface SetBalanceDirectInput {
   newBalance: number;
   note: string;
   entryDate: string;
+  affectsBudget?: boolean;
 }
 
 export interface QueuedBalanceUpdate {
@@ -472,6 +547,7 @@ export interface QueuedBalanceUpdate {
   delta: number;
   note: string;
   entryDate: string;
+  affectsBudget?: boolean;
   commit: Promise<void>;
 }
 
@@ -518,7 +594,7 @@ export function queueAccountBalanceDirect(
     accountUpdate.includeInTotal = true;
   }
   batch.update(accountRef, accountUpdate);
-  batch.set(entryRef, {
+  const entryPayload: Record<string, unknown> = {
     userId: uid,
     accountId: input.accountId,
     kind: 'adjustment' as EntryKind,
@@ -529,7 +605,11 @@ export function queueAccountBalanceDirect(
     note,
     entryDate,
     createdAt: serverTimestamp(),
-  });
+  };
+  if (typeof input.affectsBudget === 'boolean') {
+    entryPayload.affectsBudget = input.affectsBudget;
+  }
+  batch.set(entryRef, entryPayload);
 
   const commit = batch.commit().catch((error) => {
     handleFirestoreError(error, OperationType.WRITE, `users/${uid}/accounts/${input.accountId}`);
@@ -543,6 +623,7 @@ export function queueAccountBalanceDirect(
     delta,
     note,
     entryDate,
+    ...(typeof input.affectsBudget === 'boolean' ? { affectsBudget: input.affectsBudget } : {}),
     commit,
   };
 }
@@ -606,6 +687,7 @@ export interface EditEntryInput {
   category: string;
   note: string;
   entryDate: string;
+  affectsBudget?: boolean;
 }
 
 export interface EditedEntryResult {
@@ -618,6 +700,7 @@ export interface EditedEntryResult {
     category: string;
     note: string;
     entryDate: string;
+    affectsBudget?: boolean;
   };
   oldAccountDelta: number;
   newAccountDelta: number;
@@ -678,7 +761,7 @@ export function queueEditEntry(
   const batch = writeBatch(db);
   const entryRef = doc(db, 'users', uid, 'entries', oldEntry.id);
 
-  const updatedFields = {
+  const updatedFields: EditedEntryResult['updatedFields'] = {
     accountId: input.accountId,
     kind: input.kind,
     amount: signedDelta,
@@ -688,6 +771,9 @@ export function queueEditEntry(
     note,
     entryDate,
   };
+  if (typeof input.affectsBudget === 'boolean') {
+    updatedFields.affectsBudget = input.affectsBudget;
+  }
 
   batch.update(entryRef, updatedFields);
 

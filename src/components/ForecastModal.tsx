@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
-import type { Account, CurrencyCode, LedgerEntry, TimeBudget } from '../types/budget';
+import {
+  DEFAULT_BUDGET_BEHAVIOR,
+  type Account,
+  type BudgetBehaviorSettings,
+  type CurrencyCode,
+  type LedgerEntry,
+  type TimeBudget,
+} from '../types/budget';
 import {
   computeBudgetProgress,
   formatDateRangeShort,
@@ -9,6 +16,7 @@ import {
   roundMoney,
   todayIsoDate,
 } from '../lib/format';
+import { useSheetSwipe } from '../hooks/useSheetSwipe';
 
 interface ForecastModalProps {
   open: boolean;
@@ -16,6 +24,7 @@ interface ForecastModalProps {
   accounts: Account[];
   entries: LedgerEntry[];
   budget: TimeBudget | null;
+  budgetBehavior?: BudgetBehaviorSettings;
   fallbackAmount: number;
   onClose: () => void;
 }
@@ -60,14 +69,16 @@ export function ForecastModal({
   accounts,
   entries,
   budget,
+  budgetBehavior = DEFAULT_BUDGET_BEHAVIOR,
   fallbackAmount,
   onClose,
 }: ForecastModalProps) {
   const todayIso = todayIsoDate();
+  const { backdropRef, sheetRef } = useSheetSwipe(open, onClose);
 
   const budgetProgress = useMemo(
-    () => (budget ? computeBudgetProgress(budget, accounts, entries, todayIso) : null),
-    [budget, accounts, entries, todayIso],
+    () => (budget ? computeBudgetProgress(budget, accounts, entries, todayIso, budgetBehavior) : null),
+    [budget, accounts, entries, todayIso, budgetBehavior],
   );
 
   // Default to the most recent logged budget (remaining if active & positive, else its full logged amount).
@@ -207,7 +218,8 @@ export function ForecastModal({
 
   return (
     <div
-      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 backdrop-blur-[2px] sm:p-4"
+      ref={backdropRef}
+      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="forecast-modal-title"
@@ -215,7 +227,10 @@ export function ForecastModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="ll-sheet w-full sm:max-w-sm bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[86dvh] flex flex-col">
+      <div
+        ref={sheetRef}
+        className="ll-sheet w-full sm:max-w-sm bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[86dvh] flex flex-col"
+      >
         <div
           className="sm:hidden w-9 h-1 bg-slate-300 rounded-full mx-auto mt-1.5 shrink-0"
           aria-hidden="true"

@@ -13,11 +13,13 @@ import {
 } from '../types/budget';
 import { formatMoney } from '../lib/format';
 import type { CreateAccountInput, UpdateAccountInput } from '../lib/budgetService';
+import { useSheetSwipe } from '../hooks/useSheetSwipe';
 
 interface AccountModalProps {
   open: boolean;
   currency: CurrencyCode;
   editingAccount: Account | null;
+  adjustmentAffectsBudget?: boolean;
   onClose: () => void;
   onCreate: (input: CreateAccountInput) => Promise<void>;
   onUpdate: (accountId: string, input: UpdateAccountInput) => Promise<void>;
@@ -27,6 +29,7 @@ export function AccountModal({
   open,
   currency,
   editingAccount,
+  adjustmentAffectsBudget = false,
   onClose,
   onCreate,
   onUpdate,
@@ -34,7 +37,9 @@ export function AccountModal({
   const [name, setName] = useState('');
   const [institution, setInstitution] = useState('');
   const [type, setType] = useState<AccountType>('checking');
+  const [trackStartingTotal, setTrackStartingTotal] = useState(true);
   const [startingBalance, setStartingBalance] = useState('5000');
+  const [currentBalance, setCurrentBalance] = useState('5000');
   const [goalTarget, setGoalTarget] = useState('');
   const [thresholdPercent, setThresholdPercent] = useState('20');
   const [thresholdMode, setThresholdMode] = useState<ThresholdMode>('loss');
@@ -44,6 +49,8 @@ export function AccountModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const { backdropRef, sheetRef } = useSheetSwipe(open, onClose);
+
   useEffect(() => {
     if (!open) return;
     setError(null);
@@ -51,7 +58,9 @@ export function AccountModal({
       setName(editingAccount.name);
       setInstitution(editingAccount.institution);
       setType(editingAccount.type);
+      setTrackStartingTotal(editingAccount.trackStartingTotal !== false);
       setStartingBalance(String(editingAccount.startingBalance));
+      setCurrentBalance(String(editingAccount.currentBalance));
       setGoalTarget(
         typeof editingAccount.goalTarget === 'number' && editingAccount.goalTarget > 0
           ? String(editingAccount.goalTarget)
@@ -66,7 +75,9 @@ export function AccountModal({
       setName('');
       setInstitution('');
       setType('checking');
+      setTrackStartingTotal(true);
       setStartingBalance('5000');
+      setCurrentBalance('5000');
       setGoalTarget('');
       setThresholdPercent('20');
       setThresholdMode('loss');
@@ -76,17 +87,31 @@ export function AccountModal({
     }
   }, [open, editingAccount]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const parsedStart = Number(startingBalance);
+  const parsedCurrent = Number(currentBalance);
+  const activeBalanceNumber = trackStartingTotal ? parsedStart : parsedCurrent;
   const parsedPct = Number(thresholdPercent);
   const trimmedGoal = goalTarget.trim();
   const parsedGoal = trimmedGoal === '' ? null : Number(trimmedGoal);
 
   const validPreview =
-    Number.isFinite(parsedStart) && Number.isFinite(parsedPct) && parsedPct >= 0 && parsedPct <= 100;
-  const thresholdBudget = validPreview ? (Math.abs(parsedStart) * parsedPct) / 100 : 0;
-  const floorBalance = validPreview ? parsedStart - thresholdBudget : 0;
+    Number.isFinite(activeBalanceNumber) &&
+    Number.isFinite(parsedPct) &&
+    parsedPct >= 0 &&
+    parsedPct <= 100;
+  const thresholdBudget = validPreview ? (Math.abs(activeBalanceNumber) * parsedPct) / 100 : 0;
+  const floorBalance = validPreview ? activeBalanceNumber - thresholdBudget : 0;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -95,8 +120,12 @@ export function AccountModal({
       setError('Enter an account name.');
       return;
     }
-    if (!Number.isFinite(parsedStart)) {
-      setError('Enter a valid starting balance.');
+    if (trackStartingTotal && !Number.isFinite(parsedStart)) {
+      setError('Enter a valid starting total.');
+      return;
+    }
+    if (!trackStartingTotal && !Number.isFinite(parsedCurrent)) {
+      setError('Enter a valid current total.');
       return;
     }
     if (!Number.isFinite(parsedPct) || parsedPct < 0 || parsedPct > 100) {
@@ -119,20 +148,31 @@ export function AccountModal({
           name: name.trim(),
           institution: institution.trim(),
           type,
-          startingBalance: parsedStart,
+          startingBalance: Number.isFinite(parsedStart)
+            ? parsedStart
+            : editingAccount.startingBalance,
+          trackStartingTotal,
+          ...(trackStartingTotal
+            ? {}
+            : {
+                currentBalance: parsedCurrent,
+                previousCurrentBalance: editingAccount.currentBalance,
+                adjustmentAffectsBudget,
+              }),
           thresholdPercent: parsedPct,
           thresholdMode,
           goalTarget: cleanGoal,
           color,
           includeInTotal,
-          resetCurrentToStarting,
+          resetCurrentToStarting: trackStartingTotal ? resetCurrentToStarting : false,
         });
       } else {
         await onCreate({
           name: name.trim(),
           institution: institution.trim(),
           type,
-          startingBalance: parsedStart,
+          startingBalance: activeBalanceNumber,
+          trackStartingTotal,
           thresholdPercent: parsedPct,
           thresholdMode,
           goalTarget: cleanGoal,
@@ -150,7 +190,8 @@ export function AccountModal({
 
   return (
     <div
-      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-[2px] sm:p-4"
+      ref={backdropRef}
+      className="ll-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="account-modal-title"
@@ -158,12 +199,15 @@ export function AccountModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="ll-sheet w-full sm:max-w-md bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl overflow-hidden max-h-[88dvh] flex flex-col">
+      <div
+        ref={sheetRef}
+        className="ll-sheet w-full sm:max-w-md bg-white border border-slate-200 rounded-t-2xl sm:rounded-2xl overflow-hidden max-h-[88dvh] flex flex-col shadow-xl"
+      >
         <div
-          className="sm:hidden w-9 h-1 bg-slate-300 rounded-full mx-auto mt-2 shrink-0"
+          className="sm:hidden w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2 shrink-0"
           aria-hidden="true"
         />
-        <div className="px-4 py-2.5 border-b border-slate-100 shrink-0">
+        <div className="px-4 py-2.5 border-b border-slate-100 shrink-0 flex items-center justify-between gap-2">
           <h2 id="account-modal-title" className="text-sm font-semibold text-slate-900">
             {editingAccount ? 'Edit Account' : 'Add Bank Account'}
           </h2>
@@ -182,7 +226,7 @@ export function AccountModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Everyday Checking"
-                className="w-full px-2.5 h-8 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                className="w-full px-2.5 h-8.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
               />
             </div>
 
@@ -196,9 +240,35 @@ export function AccountModal({
                 value={institution}
                 onChange={(e) => setInstitution(e.target.value)}
                 placeholder="Chase, Ally..."
-                className="w-full px-2.5 h-8 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                className="w-full px-2.5 h-8.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
               />
             </div>
+          </div>
+
+          {/* Segmented mode switcher: Starting total vs Current total only */}
+          <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-slate-700">Balance tracking</span>
+              <button
+                type="button"
+                onClick={() => setTrackStartingTotal((prev) => !prev)}
+                aria-pressed={trackStartingTotal}
+                className={`px-2.5 h-6.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                  trackStartingTotal
+                    ? 'bg-[#FF5500] text-white'
+                    : 'bg-slate-200 text-slate-700 hover:bg-slate-300/80'
+                }`}
+              >
+                {trackStartingTotal ? 'Starting total: On' : 'Starting total: Off'}
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-500 leading-snug">
+              {trackStartingTotal
+                ? 'Tracks gain/drop progress relative to your starting total.'
+                : editingAccount
+                  ? 'Edit your current total directly — changes automatically log to Activity.'
+                  : 'Tracks your live balance without measuring variance from a starting baseline.'}
+            </p>
           </div>
 
           <div className="grid grid-cols-3 gap-2">
@@ -209,7 +279,7 @@ export function AccountModal({
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as AccountType)}
-                className="w-full px-2 h-8 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                className="w-full px-2 h-8.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
               >
                 {ACCOUNT_TYPES.map((t) => (
                   <option key={t} value={t}>
@@ -219,19 +289,35 @@ export function AccountModal({
               </select>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                Starting total
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                required
-                value={startingBalance}
-                onChange={(e) => setStartingBalance(e.target.value)}
-                className="w-full px-2.5 h-8 text-xs font-mono tabular-nums bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
-              />
-            </div>
+            {trackStartingTotal ? (
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  Starting total
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={startingBalance}
+                  onChange={(e) => setStartingBalance(e.target.value)}
+                  className="w-full px-2.5 h-8.5 text-xs font-mono tabular-nums bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="block text-[11px] font-medium text-[#C2410C] mb-1">
+                  Current total
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={currentBalance}
+                  onChange={(e) => setCurrentBalance(e.target.value)}
+                  className="w-full px-2.5 h-8.5 text-xs font-mono font-semibold tabular-nums bg-white border border-[#FFD0B8] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                />
+              </div>
+            )}
 
             <div>
               <label
@@ -249,7 +335,7 @@ export function AccountModal({
                 placeholder="Optional"
                 value={goalTarget}
                 onChange={(e) => setGoalTarget(e.target.value)}
-                className="w-full px-2.5 h-8 text-xs font-mono tabular-nums bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                className="w-full px-2.5 h-8.5 text-xs font-mono tabular-nums bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
               />
             </div>
           </div>
@@ -269,7 +355,7 @@ export function AccountModal({
                     required
                     value={thresholdPercent}
                     onChange={(e) => setThresholdPercent(e.target.value)}
-                    className="w-full px-2.5 h-8 pr-6 text-xs font-mono tabular-nums bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+                    className="w-full px-2.5 h-8.5 pr-6 text-xs font-mono tabular-nums bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
                   />
                   <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">
                     %
@@ -281,13 +367,13 @@ export function AccountModal({
                 <label className="block text-[11px] font-medium text-slate-600 mb-1">
                   Track threshold by
                 </label>
-                <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg h-8">
+                <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg h-8.5">
                   {(['loss', 'spend'] as const).map((mode) => (
                     <button
                       key={mode}
                       type="button"
                       onClick={() => setThresholdMode(mode)}
-                      className={`flex-1 h-7 px-2 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`flex-1 h-7.5 px-2 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                         thresholdMode === mode
                           ? 'bg-white text-slate-900 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
@@ -300,7 +386,7 @@ export function AccountModal({
               </div>
             </div>
 
-            {validPreview && (
+            {validPreview && (trackStartingTotal || thresholdMode === 'spend') && (
               <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                 <div>
                   <span className="text-slate-500">{THRESHOLD_MODE_LABELS[thresholdMode]}: </span>
@@ -347,7 +433,7 @@ export function AccountModal({
               <span>Include in combined total and analytics</span>
             </label>
 
-            {editingAccount && (
+            {editingAccount && trackStartingTotal && (
               <label className="flex items-center gap-2.5 min-h-[32px] text-[11px] text-slate-600 cursor-pointer">
                 <input
                   type="checkbox"
@@ -366,7 +452,7 @@ export function AccountModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 h-8 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+              className="px-3.5 h-9 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
             >
               Cancel
             </button>

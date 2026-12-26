@@ -523,26 +523,32 @@ export const ThresholdOverview = memo(function ThresholdOverview({
                       {formatMoney(acc.currentBalance, currency)}
                     </span>
 
-                    <span
-                      className={`inline-flex items-center gap-0.5 text-[11px] font-mono font-semibold tabular-nums shrink-0 ${
-                        m.deltaAmount > 0.004
-                          ? 'text-emerald-700'
-                          : m.deltaAmount < -0.004
-                            ? 'text-red-700'
-                            : 'text-slate-500'
-                      }`}
-                    >
-                      {m.deltaAmount > 0.004 ? (
-                        <ArrowUpRight className="w-3 h-3" />
-                      ) : m.deltaAmount < -0.004 ? (
-                        <ArrowDownRight className="w-3 h-3" />
-                      ) : null}
-                      {formatMoney(m.deltaAmount, currency, {
-                        signed: true,
-                        compact: Math.abs(m.deltaAmount) >= 10000,
-                      })}{' '}
-                      ({formatPercent(m.deltaPercent, true)})
-                    </span>
+                    {acc.trackStartingTotal === false ? (
+                      <span className="text-[11px] font-medium text-slate-400 shrink-0">
+                        Live total
+                      </span>
+                    ) : (
+                      <span
+                        className={`inline-flex items-center gap-0.5 text-[11px] font-mono font-semibold tabular-nums shrink-0 ${
+                          m.deltaAmount > 0.004
+                            ? 'text-emerald-700'
+                            : m.deltaAmount < -0.004
+                              ? 'text-red-700'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {m.deltaAmount > 0.004 ? (
+                          <ArrowUpRight className="w-3 h-3" />
+                        ) : m.deltaAmount < -0.004 ? (
+                          <ArrowDownRight className="w-3 h-3" />
+                        ) : null}
+                        {formatMoney(m.deltaAmount, currency, {
+                          signed: true,
+                          compact: Math.abs(m.deltaAmount) >= 10000,
+                        })}{' '}
+                        ({formatPercent(m.deltaPercent, true)})
+                      </span>
+                    )}
                   </button>
 
                   {/* Compact Threshold Progress */}
