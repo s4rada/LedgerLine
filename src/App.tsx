@@ -3314,6 +3314,24 @@ export default function App() {
   const [splashReady, setSplashReady] = useState(false);
   const [splashVisible, setSplashVisible] = useState(true);
 
+  useEffect(() => {
+    const isEditable = (target: EventTarget | null): boolean => {
+      if (!(target instanceof Element)) return false;
+      return Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
+    };
+    const blockLongPress = (e: Event) => {
+      if (!isEditable(e.target)) {
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('contextmenu', blockLongPress, { capture: true });
+    document.addEventListener('selectstart', blockLongPress, { capture: true });
+    return () => {
+      document.removeEventListener('contextmenu', blockLongPress, { capture: true });
+      document.removeEventListener('selectstart', blockLongPress, { capture: true });
+    };
+  }, []);
+
   return (
     <ErrorBoundary>
       <BudgetWorkspace onAuthReady={() => setSplashReady(true)} />

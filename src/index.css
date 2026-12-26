@@ -365,12 +365,29 @@ html.amoled .ll-glass-nav {
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
-/* Mobile-friendly tap handling, keyboard focus rings & momentum scrolling */
-button,
-a,
-select,
-input {
+/* Mobile-friendly tap handling, disable global long-press selection/callouts (keep inputs editable) */
+html,
+body,
+*,
+*::before,
+*::after {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+img,
+a {
+  -webkit-user-drag: none;
 }
 
 button:focus-visible,
