@@ -7,6 +7,7 @@ import {
   Sparkles,
   StickyNote,
   Tag,
+  Trash2,
   Wallet,
   X,
   Zap,
@@ -62,6 +63,7 @@ interface LogEntryModalProps {
   onClose: () => void;
   onSubmit: (input: LogEntryInput) => Promise<void>;
   onUpdateEntry?: (entry: LedgerEntry, input: EditEntryInput) => Promise<void>;
+  onDeleteEntry?: (entry: LedgerEntry) => Promise<void>;
   onSetBalance: (input: SetBalanceDirectInput) => Promise<void>;
 }
 
@@ -89,6 +91,7 @@ export function LogEntryModal({
   onClose,
   onSubmit,
   onUpdateEntry,
+  onDeleteEntry,
   onSetBalance,
 }: LogEntryModalProps) {
   const [mode, setMode] = useState<LogModalMode>(defaultKind);
@@ -105,6 +108,8 @@ export function LogEntryModal({
   const [accountQuery, setAccountQuery] = useState('');
   const [showCustomDate, setShowCustomDate] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const amountInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -147,6 +152,7 @@ export function LogEntryModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setConfirmDelete(false);
     setOpenPanel(null);
     setAccountQuery('');
 
@@ -484,6 +490,20 @@ export function LogEntryModal({
     }
   };
 
+  const handleDeleteCurrent = async () => {
+    if (!editingEntry || !onDeleteEntry || deleting) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await onDeleteEntry(editingEntry);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete entry.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const isToday = entryDate === todayIso;
   const isYesterday = entryDate === yesterdayIso;
   const dateLabel = isToday ? 'Today' : isYesterday ? 'Yesterday' : formatShortDate(entryDate);
@@ -502,26 +522,26 @@ export function LogEntryModal({
       {/* Generous ~1/4+ viewport sheet height with internal scrolling drawers */}
       <div
         ref={sheetRef}
-        className="ll-sheet w-full sm:max-w-md bg-white border border-slate-200 rounded-t-2xl sm:rounded-2xl overflow-hidden min-h-[28dvh] sm:min-h-[275px] max-h-[82dvh] flex flex-col shadow-xl"
+        className="ll-sheet w-full sm:max-w-md bg-white border border-slate-200/80 rounded-t-[28px] sm:rounded-3xl overflow-hidden min-h-[30dvh] sm:min-h-[290px] max-h-[84dvh] flex flex-col shadow-2xl"
       >
         <div
-          className="sm:hidden w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2 shrink-0"
+          className="sm:hidden w-9 h-1 bg-slate-300/90 rounded-full mx-auto mt-2.5 shrink-0"
           aria-hidden="true"
         />
 
-        {/* 1. Core Top Bar */}
-        <div className="px-3.5 py-2.5 border-b border-slate-100 shrink-0">
+        {/* 1. Core Top Bar — Clean iOS Segmented Control */}
+        <div className="px-4 pt-3 pb-2.5 border-b border-slate-100 shrink-0">
           {isEditingAdjustment ? (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between px-0.5">
-                <span className="text-[11px] font-semibold text-slate-500">
+                <span className="text-xs font-medium text-slate-500">
                   Edit balance adjustment
                 </span>
               </div>
-              <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-xl">
+              <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-xl">
                 {(
                   [
-                    { id: 'decrease', label: 'Decrease (-)' },
+                    { id: 'decrease', label: 'Decrease (−)' },
                     { id: 'increase', label: 'Increase (+)' },
                   ] as const
                 ).map(({ id, label }) => (
@@ -529,11 +549,11 @@ export function LogEntryModal({
                     key={id}
                     type="button"
                     onClick={() => setAdjustmentSign(id)}
-                    className={`flex-1 h-8 px-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`flex-1 h-8.5 px-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                       adjustmentSign === id
                         ? id === 'decrease'
-                          ? 'bg-[#FF5500] text-white shadow-xs'
-                          : 'bg-emerald-600 text-white shadow-xs'
+                          ? 'bg-white text-[#C2410C] shadow-xs'
+                          : 'bg-white text-emerald-700 shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -543,7 +563,7 @@ export function LogEntryModal({
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-xl">
+            <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-xl">
               {(isEditing
                 ? ([
                     { id: 'purchase', label: 'Spent' },
@@ -552,20 +572,20 @@ export function LogEntryModal({
                 : ([
                     { id: 'purchase', label: 'Spent' },
                     { id: 'income', label: 'Received' },
-                    { id: 'balance', label: 'New balance' },
+                    { id: 'balance', label: 'Balance' },
                   ] as const)
               ).map(({ id, label }) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => handleModeSwitch(id)}
-                  className={`flex-1 h-8 px-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`flex-1 h-8.5 px-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                     mode === id
                       ? id === 'purchase'
-                        ? 'bg-[#FF5500] text-white shadow-xs'
+                        ? 'bg-white text-[#C2410C] shadow-xs'
                         : id === 'income'
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'bg-slate-900 text-white shadow-xs'
+                          ? 'bg-white text-emerald-700 shadow-xs'
+                          : 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -587,11 +607,11 @@ export function LogEntryModal({
 
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 justify-between">
           {/* 2. Always-Visible Data Input + Save Row */}
-          <div className="px-3.5 pt-3 pb-2.5 space-y-2.5 shrink-0">
+          <div className="px-4 pt-3.5 pb-3 space-y-3 shrink-0">
             <div className="flex items-stretch gap-2">
-              <div className="flex-1 min-w-0 flex items-center bg-slate-50 border border-slate-200 focus-within:border-[#FF5500] focus-within:ring-2 focus-within:ring-[#FF5500]/20 rounded-xl px-3 h-13 transition-[border-color,box-shadow] duration-150">
+              <div className="flex-1 min-w-0 flex items-center bg-slate-50 border border-slate-200/80 focus-within:border-[#FF5500] focus-within:ring-2 focus-within:ring-[#FF5500]/15 rounded-2xl px-3.5 h-14 transition-[border-color,box-shadow] duration-150">
                 <span
-                  className={`font-mono text-xl font-semibold mr-1.5 select-none ${
+                  className={`font-mono text-2xl font-semibold mr-1.5 select-none ${
                     isEditingAdjustment
                       ? adjustmentSign === 'decrease'
                         ? 'text-[#FF5500]'
@@ -605,10 +625,10 @@ export function LogEntryModal({
                 >
                   {isEditingAdjustment
                     ? adjustmentSign === 'decrease'
-                      ? '-'
+                      ? '−'
                       : '+'
                     : mode === 'purchase'
-                      ? '-'
+                      ? '−'
                       : mode === 'income'
                         ? '+'
                         : ''}
@@ -628,7 +648,7 @@ export function LogEntryModal({
                     setError(null);
                   }}
                   aria-label={mode === 'balance' ? 'New account balance' : 'Amount'}
-                  className="flex-1 min-w-0 bg-transparent font-mono text-2xl font-bold text-slate-900 tabular-nums placeholder:text-slate-300 focus:outline-none"
+                  className="flex-1 min-w-0 bg-transparent font-mono text-[26px] font-bold text-slate-900 tabular-nums placeholder:text-slate-300 focus:outline-none"
                 />
                 {amount && (
                   <button
@@ -638,7 +658,7 @@ export function LogEntryModal({
                       amountInputRef.current?.focus();
                     }}
                     aria-label="Clear amount"
-                    className="p-1.5 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+                    className="w-8 h-8 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-full cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -647,8 +667,8 @@ export function LogEntryModal({
 
               <button
                 type="submit"
-                disabled={saving}
-                className={`px-5 h-13 rounded-xl text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
+                disabled={saving || deleting}
+                className={`ll-press px-5 h-14 rounded-2xl text-[13px] font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
                   isEditingAdjustment
                     ? adjustmentSign === 'decrease'
                       ? 'bg-[#FF5500] hover:bg-[#E64D00]'
@@ -1055,11 +1075,33 @@ export function LogEntryModal({
             </div>
           )}
 
-          <div className="px-3.5 py-2.5 border-t border-slate-100 shrink-0 bg-white flex items-center justify-end pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+          <div className="px-4 py-3 border-t border-slate-100 shrink-0 bg-white flex items-center gap-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            {isEditing && onDeleteEntry && (
+              confirmDelete ? (
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => void handleDeleteCurrent()}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 h-11 text-[13px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded-2xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  {deleting ? 'Deleting...' : 'Confirm delete'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  aria-label="Delete entry"
+                  className="inline-flex items-center justify-center w-11 h-11 text-red-600 bg-red-50 hover:bg-red-100 rounded-2xl transition-colors shrink-0 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )
+            )}
             <button
               type="button"
               onClick={onClose}
-              className="w-full h-10 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 rounded-xl transition-colors cursor-pointer"
+              className="flex-1 h-11 text-[13px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 rounded-2xl transition-colors cursor-pointer"
             >
               Cancel
             </button>

@@ -2176,7 +2176,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
               {/* RESTING COVER LOWER 1/2: 1/4 Budget/Total Card + 1/4 Compact Current Week Calendar */}
               <section
                 ref={bottomCardSectionRef}
-                className="absolute inset-x-0 bottom-0 h-[50%] min-h-0 w-full bg-white border-t border-slate-200 flex flex-col overflow-hidden z-10 pb-[calc(68px+env(safe-area-inset-bottom))] lg:pb-0"
+                className="absolute inset-x-0 bottom-0 h-[50%] min-h-0 w-full bg-white flex flex-col overflow-hidden z-10 pb-[calc(76px+env(safe-area-inset-bottom))] lg:pb-0"
                 style={{
                   willChange: 'transform, opacity',
                 }}
@@ -2232,52 +2232,38 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                           className="flex-1 min-h-0 w-full flex overflow-x-auto snap-x snap-mandatory no-scrollbar"
                         >
                           {/* SLIDE 1 (DEFAULT): BUDGET */}
-                          <div className="snap-start shrink-0 w-full h-full px-3 sm:px-8 py-1.5 flex items-center">
-                            <div className="w-full max-w-[1220px] mx-auto flex items-center justify-between gap-2.5 sm:gap-5">
+                          <div className="snap-start shrink-0 w-full h-full px-4 sm:px-8 py-2 flex items-center">
+                            <div className="w-full max-w-[1220px] mx-auto flex items-center justify-between gap-3 sm:gap-6">
                               {coverActiveBudget ? (
                                 <div className="min-w-0 flex-1 max-w-md">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const full = budgets.find((b) => b.id === coverActiveBudget.id);
-                                        if (full) openEditBudget(full);
-                                        else openAddBudget();
-                                      }}
-                                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#C2410C] hover:underline cursor-pointer max-w-full"
-                                    >
-                                      <CalendarClock className="w-3 h-3 shrink-0" />
-                                      <span className="truncate">
-                                        {coverActiveBudget.name} · {coverActiveBudget.stateLabel}
-                                      </span>
-                                      <ChevronRight className="w-3 h-3 shrink-0" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const full = budgets.find((b) => b.id === coverActiveBudget.id) ?? null;
-                                        openForecast(full);
-                                      }}
-                                      className="ll-press inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded hover:bg-[#FFE6D8] whitespace-nowrap cursor-pointer"
-                                    >
-                                      <Sparkles className="w-2.5 h-2.5" />
-                                      Forecast
-                                    </button>
-                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const full = budgets.find((b) => b.id === coverActiveBudget.id);
+                                      if (full) openEditBudget(full);
+                                      else openAddBudget();
+                                    }}
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer max-w-full"
+                                  >
+                                    <span className="truncate">
+                                      {coverActiveBudget.name} · {coverActiveBudget.stateLabel}
+                                    </span>
+                                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                                  </button>
 
                                   <p
-                                    className={`font-mono text-xl sm:text-3xl lg:text-4xl font-semibold tabular-nums mt-0.5 leading-tight truncate ${
+                                    className={`font-mono text-2xl sm:text-3xl lg:text-4xl font-bold tabular-nums tracking-tight mt-0.5 leading-tight truncate ${
                                       coverActiveBudget.remaining >= 0
-                                        ? 'text-emerald-700'
+                                        ? 'text-[#FF5500]'
                                         : 'text-red-700'
                                     }`}
                                   >
                                     {coverActiveBudget.remaining >= 0
                                       ? formatMoney(coverActiveBudget.remaining, coverCurrency)
-                                      : `-${formatMoney(Math.abs(coverActiveBudget.remaining), coverCurrency)}`}
+                                      : `−${formatMoney(Math.abs(coverActiveBudget.remaining), coverCurrency)}`}
                                   </p>
 
-                                  <div className="mt-1 flex items-center gap-2 max-w-[270px]">
+                                  <div className="mt-1.5 flex items-center gap-2.5 max-w-[290px]">
                                     <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                                       <div
                                         className="h-full rounded-full transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
@@ -2293,7 +2279,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                         }}
                                       />
                                     </div>
-                                    <span className="font-mono text-[10px] text-slate-600 tabular-nums shrink-0">
+                                    <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
                                       {formatMoney(coverActiveBudget.amount, coverCurrency, {
                                         compact: coverActiveBudget.amount >= 10000,
                                       })}{' '}
@@ -2303,84 +2289,74 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                 </div>
                               ) : (
                                 <div className="min-w-0 flex-1 max-w-md">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-[11px] font-medium text-[#C2410C]">
-                                      Budget
-                                    </span>
+                                  <span className="text-xs font-medium text-slate-500">
+                                    Budget
+                                  </span>
+
+                                  <p className="font-mono text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-300 tabular-nums mt-0.5 leading-tight tracking-wider">
+                                    —
+                                  </p>
+
+                                  <div className="mt-1 flex items-center gap-3">
                                     <button
                                       type="button"
                                       onClick={openAddBudget}
-                                      className="ll-press inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded hover:bg-[#FFE6D8] whitespace-nowrap cursor-pointer"
+                                      className="text-xs font-semibold text-[#C2410C] hover:underline cursor-pointer"
                                     >
-                                      <CalendarClock className="w-2.5 h-2.5" />
-                                      + Set
+                                      Set budget
                                     </button>
+                                    <span className="text-slate-300" aria-hidden="true">·</span>
                                     <button
                                       type="button"
                                       onClick={() => openForecast()}
-                                      className="ll-press inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded hover:bg-slate-100 whitespace-nowrap cursor-pointer"
+                                      className="text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
                                     >
-                                      <Sparkles className="w-2.5 h-2.5 text-[#FF5500]" />
                                       Forecast
                                     </button>
                                   </div>
-
-                                  <p className="font-mono text-xl sm:text-3xl lg:text-4xl font-semibold text-slate-400 tabular-nums mt-0.5 leading-tight tracking-wider">
-                                    ---
-                                  </p>
-
-                                  <p className="mt-0.5 text-[10px] text-slate-500 truncate">
-                                    No active budget set
-                                  </p>
                                 </div>
                               )}
 
-                              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1 sm:gap-2 shrink-0">
+                              <div className="flex items-center shrink-0">
                                 <button
                                   type="button"
                                   disabled={dataLoading && accounts.length === 0}
-                                  onClick={() => openLogPurchase()}
-                                  className="ll-press sm:order-2 inline-flex items-center justify-center gap-1 px-3.5 sm:px-4 h-8 sm:h-9 text-xs font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                                  onClick={() =>
+                                    coverActiveBudget
+                                      ? openForecast(budgets.find((b) => b.id === coverActiveBudget.id) ?? null)
+                                      : openAccountsPopup(null)
+                                  }
+                                  className="ll-press inline-flex items-center justify-center gap-1.5 px-4 h-9.5 sm:h-10 text-xs font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] rounded-full disabled:opacity-60 whitespace-nowrap cursor-pointer"
                                 >
-                                  <Plus className="w-3.5 h-3.5" />
-                                  Log
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={dataLoading && accounts.length === 0}
-                                  onClick={() => openAccountsPopup(null)}
-                                  className="ll-press sm:order-1 inline-flex items-center justify-center gap-1 px-2.5 sm:px-3.5 h-7.5 sm:h-9 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 disabled:opacity-60 whitespace-nowrap cursor-pointer"
-                                >
-                                  <Wallet className="w-3.5 h-3.5" />
-                                  Accounts
+                                  {coverActiveBudget ? 'Forecast' : 'Accounts'}
                                 </button>
                               </div>
                             </div>
                           </div>
 
                           {/* SLIDE 2 (SWIPE RIGHT): TOTAL */}
-                          <div className="snap-start shrink-0 w-full h-full px-3 sm:px-8 py-1.5 flex items-center">
-                            <div className="w-full max-w-[1220px] mx-auto flex items-center justify-between gap-2.5 sm:gap-5">
+                          <div className="snap-start shrink-0 w-full h-full px-4 sm:px-8 py-2 flex items-center">
+                            <div className="w-full max-w-[1220px] mx-auto flex items-center justify-between gap-3 sm:gap-6">
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1">
+                                <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
                                     onClick={() => openAccountsPopup(selectedAccount ? selectedAccount.id : null)}
-                                    className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#C2410C] hover:underline cursor-pointer max-w-full"
+                                    className="inline-flex items-center gap-0.5 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer max-w-full"
                                   >
                                     <span className="truncate">
                                       {selectedAccount
-                                        ? `${selectedAccount.name} total`
-                                        : `Total · ${coverIncludedCount}/${coverTotalCount}`}
+                                        ? selectedAccount.name
+                                        : `Net total · ${coverIncludedCount}/${coverTotalCount}`}
                                     </span>
-                                    <ChevronRight className="w-3 h-3 shrink-0" />
+                                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
                                   </button>
                                   <button
                                     type="button"
                                     onClick={toggleHideTotal}
                                     aria-label={hideTotal ? 'Show total value' : 'Hide total value'}
                                     title={hideTotal ? 'Show total' : 'Hide total'}
-                                    className="p-0.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors cursor-pointer shrink-0"
+                                    className="w-7 h-7 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer shrink-0"
                                   >
                                     {hideTotal ? (
                                       <Eye className="w-3.5 h-3.5" />
@@ -2390,17 +2366,15 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                   </button>
                                 </div>
 
-                                <p className="font-mono text-xl sm:text-3xl lg:text-4xl font-semibold text-slate-900 tabular-nums mt-0.5 leading-tight truncate">
+                                <p className="font-mono text-2xl sm:text-3xl lg:text-4xl font-bold text-[#FF5500] tabular-nums tracking-tight mt-0.5 leading-tight truncate">
                                   {hideTotal
                                     ? '••••••'
                                     : formatMoney(coverSummary.totalCurrent, coverCurrency)}
                                 </p>
 
-                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px]">
+                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs">
                                   {hideTotal ? (
-                                    <span className="font-mono text-slate-400 tabular-nums">
-                                      Total hidden
-                                    </span>
+                                    <span className="text-slate-400">Hidden</span>
                                   ) : (
                                     <>
                                       <span
@@ -2429,23 +2403,13 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                 </div>
                               </div>
 
-                              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1 sm:gap-2 shrink-0">
-                                <button
-                                  type="button"
-                                  disabled={dataLoading && accounts.length === 0}
-                                  onClick={() => openLogPurchase()}
-                                  className="ll-press sm:order-2 inline-flex items-center justify-center gap-1 px-3.5 sm:px-4 h-8 sm:h-9 text-xs font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] disabled:opacity-60 whitespace-nowrap cursor-pointer"
-                                >
-                                  <Plus className="w-3.5 h-3.5" />
-                                  Log
-                                </button>
+                              <div className="flex items-center shrink-0">
                                 <button
                                   type="button"
                                   disabled={dataLoading && accounts.length === 0}
                                   onClick={() => openAccountsPopup(null)}
-                                  className="ll-press sm:order-1 inline-flex items-center justify-center gap-1 px-2.5 sm:px-3.5 h-7.5 sm:h-9 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                                  className="ll-press inline-flex items-center justify-center gap-1.5 px-4 h-9.5 sm:h-10 text-xs font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] rounded-full disabled:opacity-60 whitespace-nowrap cursor-pointer"
                                 >
-                                  <Wallet className="w-3.5 h-3.5" />
                                   Accounts
                                 </button>
                               </div>
@@ -2453,14 +2417,14 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                           </div>
                         </div>
 
-                        {/* Subtle clickable Budget | Total switcher strip */}
-                        <div className="shrink-0 pb-1 flex items-center justify-center gap-3">
+                        {/* Sleek iOS Page Switcher */}
+                        <div className="shrink-0 pb-1 flex items-center justify-center gap-4">
                           <button
                             type="button"
                             onClick={() => goToBottomCard('budget')}
-                            className={`inline-flex items-center gap-1 text-[10px] font-semibold tracking-wide transition-colors cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                               bottomCardPage === 'budget'
-                                ? 'text-[#C2410C]'
+                                ? 'text-slate-900'
                                 : 'text-slate-400 hover:text-slate-600'
                             }`}
                           >
@@ -2474,9 +2438,9 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                           <button
                             type="button"
                             onClick={() => goToBottomCard('total')}
-                            className={`inline-flex items-center gap-1 text-[10px] font-semibold tracking-wide transition-colors cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                               bottomCardPage === 'total'
-                                ? 'text-[#C2410C]'
+                                ? 'text-slate-900'
                                 : 'text-slate-400 hover:text-slate-600'
                             }`}
                           >
@@ -2508,7 +2472,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
               {/* RESTING EXPANDED DASHBOARD LAYER (welded directly beneath orange header) */}
               <div
                 ref={homeExpandedLayerRef}
-                className="absolute inset-0 flex flex-col overflow-hidden bg-[#F6F7F9] z-10"
+                className="absolute inset-0 flex flex-col overflow-hidden bg-[#F2F2F7] z-10"
                 style={{ opacity: 0, pointerEvents: 'none', willChange: 'transform, opacity' }}
               >
                 {/* Exact header height spacer so scrollable dashboard starts cleanly below pinned orange header */}
@@ -2529,7 +2493,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                   }}
                   className="flex-1 min-h-0 overflow-y-auto overscroll-y-none w-full"
                 >
-                    <div className="w-full max-w-[1220px] mx-auto px-3 sm:px-6 pt-2.5 sm:pt-3.5 pb-[calc(86px+env(safe-area-inset-bottom))] lg:pb-6 space-y-3">
+                    <div className="w-full max-w-[1220px] mx-auto px-3.5 sm:px-6 pt-3 sm:pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-8 space-y-5">
                     {dataError && (
                       <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-800">
                         {dataError.toLowerCase().includes('quota exceeded')
@@ -2580,55 +2544,55 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                       </section>
                     ) : (
                       <>
-                        <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 lg:p-7">
-                          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 sm:gap-6">
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
+                        <section className="bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-6">
+                          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <button
                                   type="button"
                                   onClick={() =>
                                     openAccountsPopup(selectedAccount ? selectedAccount.id : null)
                                   }
-                                  className="inline-flex items-center gap-0.5 text-xs sm:text-[13px] font-semibold text-[#C2410C] hover:underline cursor-pointer"
+                                  className="inline-flex items-center gap-0.5 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
                                 >
                                   <span>
                                     {selectedAccount
-                                      ? `${selectedAccount.name} total`
-                                      : `Included total (${includedAccounts.length} of ${accounts.length})`}
+                                      ? `${selectedAccount.name}`
+                                      : `Total balance · ${includedAccounts.length} of ${accounts.length}`}
                                   </span>
-                                  <ChevronRight className="w-3.5 h-3.5" />
+                                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={toggleHideTotal}
                                   aria-label={hideTotal ? 'Show total value' : 'Hide total value'}
                                   title={hideTotal ? 'Show total' : 'Hide total'}
-                                  className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                                  className="w-7 h-7 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
                                 >
                                   {hideTotal ? (
-                                    <Eye className="w-4 h-4" />
+                                    <Eye className="w-3.5 h-3.5" />
                                   ) : (
-                                    <EyeOff className="w-4 h-4" />
+                                    <EyeOff className="w-3.5 h-3.5" />
                                   )}
                                 </button>
                                 {selectedAccount && (
                                   <button
                                     type="button"
                                     onClick={() => setSelectedAccountId('all')}
-                                    className="text-xs font-medium text-slate-600 underline hover:text-slate-900 cursor-pointer"
+                                    className="text-xs font-medium text-[#C2410C] hover:underline cursor-pointer"
                                   >
-                                    Show included
+                                    Show all
                                   </button>
                                 )}
                               </div>
-                              <p className="font-mono text-4xl sm:text-5xl lg:text-[52px] font-bold text-slate-900 tabular-nums tracking-tight leading-none mt-2">
+
+                              <p className="font-mono text-[34px] sm:text-[44px] font-bold text-slate-900 tabular-nums tracking-tight leading-none mt-1.5">
                                 {hideTotal ? '••••••' : formatMoney(summary.totalCurrent, currency)}
                               </p>
-                              <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm">
+
+                              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                                 {hideTotal ? (
-                                  <span className="font-mono text-slate-400 tabular-nums">
-                                    Total hidden
-                                  </span>
+                                  <span className="text-slate-400">Balance hidden</span>
                                 ) : (
                                   <>
                                     <span
@@ -2648,70 +2612,75 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                       {formatMoney(summary.totalDelta, currency, { signed: true })} (
                                       {formatPercent(summary.totalDeltaPct, true)})
                                     </span>
-                                    <span className="text-slate-400">·</span>
+                                    <span className="text-slate-300" aria-hidden="true">·</span>
                                     <span className="text-slate-500 font-mono tabular-nums">
                                       Start {formatMoney(summary.totalStarting, currency)}
                                     </span>
                                   </>
                                 )}
                               </div>
-                            </div>
 
-                            <div className="flex flex-wrap items-end justify-between sm:justify-end gap-4 sm:gap-6 pt-4 sm:pt-0 border-t sm:border-t-0 border-slate-100 shrink-0">
-                              <div className="grid grid-cols-2 gap-5 sm:gap-7">
-                                <div>
-                                  <p className="text-xs text-slate-500">Threshold used</p>
-                                  <p className="font-mono text-lg sm:text-2xl font-bold text-slate-900 tabular-nums mt-0.5">
-                                    {summary.totalThresholdBudget > 0
-                                      ? `${summary.totalThresholdPct.toFixed(1)}%`
-                                      : '—'}
-                                  </p>
-                                </div>
-                                <div>
-                                  <p className="text-xs text-slate-500">Safe buffer</p>
-                                  <p
-                                    className={`font-mono text-lg sm:text-2xl font-bold tabular-nums mt-0.5 ${
-                                      summary.totalThresholdBudget <= 0
-                                        ? 'text-slate-900'
-                                        : summary.totalSafeRemaining >= 0
+                              {/* Clean single hairline threshold meter */}
+                              {summary.totalThresholdBudget > 0 && (
+                                <div className="mt-4 max-w-md space-y-1.5">
+                                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                                      style={{
+                                        width: `${Math.min(100, Math.max(0, summary.totalThresholdPct))}%`,
+                                        backgroundColor:
+                                          summary.totalSafeRemaining < -0.004
+                                            ? '#DC2626'
+                                            : summary.totalThresholdPct >= 80
+                                              ? '#D97706'
+                                              : '#FF5500',
+                                      }}
+                                    />
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums">
+                                    <span className="text-slate-500 font-sans">
+                                      {summary.totalThresholdPct.toFixed(0)}% of limit used
+                                    </span>
+                                    <span
+                                      className={`font-semibold ${
+                                        summary.totalSafeRemaining >= 0
                                           ? 'text-emerald-700'
                                           : 'text-red-700'
-                                    }`}
-                                  >
-                                    {summary.totalThresholdBudget > 0
-                                      ? formatMoney(summary.totalSafeRemaining, currency, {
-                                          compact: Math.abs(summary.totalSafeRemaining) >= 100000,
-                                        })
-                                      : '—'}
-                                  </p>
+                                      }`}
+                                    >
+                                      {formatMoney(summary.totalSafeRemaining, currency, {
+                                        compact: Math.abs(summary.totalSafeRemaining) >= 100000,
+                                      })}{' '}
+                                      buffer
+                                    </span>
+                                  </div>
                                 </div>
-                              </div>
+                              )}
+                            </div>
 
-                              <div className="flex items-center gap-2 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => openForecast()}
-                                  className="ll-press inline-flex items-center justify-center gap-1.5 px-3.5 h-10 text-xs sm:text-sm font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-xl hover:bg-[#FFE6D8] whitespace-nowrap shrink-0 cursor-pointer"
-                                >
-                                  <Sparkles className="w-4 h-4" />
-                                  Forecast
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openLogPurchase()}
-                                  className="ll-press inline-flex items-center justify-center gap-1.5 px-4 h-10 text-xs sm:text-sm font-semibold text-white bg-[#FF5500] rounded-xl hover:bg-[#E64D00] whitespace-nowrap shrink-0 cursor-pointer"
-                                >
-                                  <Plus className="w-4 h-4" />
-                                  Log
-                                </button>
-                              </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openForecast()}
+                                className="ll-press flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 h-10 text-xs sm:text-[13px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 rounded-full whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <Sparkles className="w-3.5 h-3.5 text-[#FF5500]" />
+                                Forecast
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openLogPurchase()}
+                                className="ll-press flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-5 h-10 text-xs sm:text-[13px] font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] rounded-full whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <Plus className="w-4 h-4" />
+                                Log
+                              </button>
                             </div>
                           </div>
 
                           {scopedAccounts.length === 0 && (
-                            <p className="mt-4 pt-4 border-t border-slate-100 text-xs text-amber-700 font-medium">
-                              No accounts are included in your total yet. Toggle “In total” on an
-                              account below to include it.
+                            <p className="mt-4 pt-3.5 border-t border-slate-100 text-xs text-amber-700 font-medium">
+                              No accounts are included in your total yet. Tap an account below to include it.
                             </p>
                           )}
                         </section>
@@ -3115,47 +3084,61 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
         )}
       </div>
 
-      {/* Floating Apple-Style Transparent Glass Pill Mobile Navigation Bar */}
-      <nav
-        aria-label="Primary navigation"
-        className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-28px)] max-w-[372px] rounded-full p-1 ll-glass-nav ll-nova-nav-pinned touch-manipulation select-none"
-      >
-        <div className="grid grid-cols-4 h-[54px] gap-0.5">
-          {navItems.map(({ id, label, Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                onPointerDown={() => preloadNavTab(id)}
-                onClick={(e) => handleNavTabSelect(id, e.currentTarget)}
-                className={`group ll-nav-btn h-full w-full flex flex-col items-center justify-center rounded-full gap-0.5 cursor-pointer touch-manipulation select-none transition-[color,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  active
-                    ? 'll-glass-nav-active text-[#FF5500]'
-                    : 'text-slate-600/90 dark:text-slate-300/80 [@media(hover:hover)]:hover:text-slate-900 dark:[@media(hover:hover)]:hover:text-white'
-                }`}
-              >
-                <span className="pointer-events-none flex flex-col items-center justify-center gap-0.5 transition-transform duration-100 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-active:scale-92">
-                  <Icon
-                    className={`relative z-10 w-[19px] h-[19px] transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      active ? 'scale-105' : 'scale-100'
-                    }`}
-                    strokeWidth={active ? 2.25 : 1.8}
-                  />
-                  <span
-                    className={`relative z-10 text-[10px] leading-none tracking-tight ${
-                      active ? 'font-semibold text-[#C2410C]' : 'font-medium'
-                    }`}
-                  >
-                    {label}
+      {/* Floating iOS Liquid-Glass Bottom Dock + Right-Thumb Quick Log */}
+      <div className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[408px] flex items-center gap-2.5 ll-nova-nav-pinned touch-manipulation select-none">
+        <nav
+          aria-label="Primary navigation"
+          className="flex-1 min-w-0 rounded-full p-1 ll-glass-nav"
+        >
+          <div className="grid grid-cols-4 h-[52px] gap-0.5">
+            {navItems.map(({ id, label, Icon }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onPointerDown={() => preloadNavTab(id)}
+                  onClick={(e) => handleNavTabSelect(id, e.currentTarget)}
+                  className={`group ll-nav-btn h-full w-full flex flex-col items-center justify-center rounded-full gap-0.5 cursor-pointer touch-manipulation select-none transition-[color,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    active
+                      ? 'll-glass-nav-active text-[#FF5500]'
+                      : 'text-slate-600 dark:text-slate-300/80 [@media(hover:hover)]:hover:text-slate-900 dark:[@media(hover:hover)]:hover:text-white'
+                  }`}
+                >
+                  <span className="pointer-events-none flex flex-col items-center justify-center gap-0.5 transition-transform duration-100 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-active:scale-92">
+                    <Icon
+                      className={`relative z-10 w-[19px] h-[19px] transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        active ? 'scale-105' : 'scale-100'
+                      }`}
+                      strokeWidth={active ? 2.25 : 1.75}
+                    />
+                    <span
+                      className={`relative z-10 text-[10px] leading-none tracking-tight ${
+                        active ? 'font-semibold text-[#C2410C]' : 'font-medium'
+                      }`}
+                    >
+                      {label}
+                    </span>
                   </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        {accounts.length > 0 && (
+          <button
+            type="button"
+            onClick={() => openLogPurchase()}
+            aria-label="Quick log entry"
+            title="Log entry"
+            className="ll-press ll-fab-log w-[58px] h-[58px] rounded-full text-white inline-flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <Plus className="w-6 h-6" strokeWidth={2.5} />
+          </button>
+        )}
+      </div>
 
       {/* Modals / Mobile Bottom Sheets (mounted & loaded lazily only when opened) */}
       {accountsPopupOpen && (
@@ -3304,6 +3287,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             }}
             onSubmit={handleLogEntry}
             onUpdateEntry={handleEditEntry}
+            onDeleteEntry={handleDeleteEntry}
             onSetBalance={handleDirectBalance}
           />
         </Suspense>

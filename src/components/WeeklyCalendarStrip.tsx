@@ -1,16 +1,14 @@
-import type { RefObject } from 'react';
 import { memo, useMemo } from 'react';
 import type { Account, CurrencyCode, LedgerEntry } from '../types/budget';
 import { formatMoney, isAccountIncluded, roundMoney, todayIsoDate } from '../lib/format';
 
 interface WeeklyCalendarStripProps {
-  variant: 'compact' | 'detailed' | 'morph';
+  variant: 'compact' | 'detailed';
   accounts: Account[];
   entries: LedgerEntry[];
   currency: CurrencyCode;
   selectedAccountId: string | 'all';
   onSelectDate: (isoDate: string) => void;
-  totalsRef?: RefObject<HTMLDivElement | null>;
 }
 
 const WEEKDAYS_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -64,7 +62,6 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
   currency,
   selectedAccountId,
   onSelectDate,
-  totalsRef,
 }: WeeklyCalendarStripProps) {
   const todayIso = todayIsoDate();
 
@@ -131,7 +128,7 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
     };
   }, [todayIso, byDay]);
 
-  const isExpandedStyle = variant === 'detailed' || variant === 'morph';
+  const isExpandedStyle = variant === 'detailed';
 
   const dayGrid = (
     <div className="grid grid-cols-7 w-full">
@@ -140,7 +137,6 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
           key={day.iso}
           type="button"
           onClick={() => onSelectDate(day.iso)}
-          tabIndex={variant === 'morph' ? -1 : undefined}
           aria-label={`${day.shortLabel} ${day.dayNum}: ${
             day.isNetLoss
               ? `Spent more by ${formatMoney(Math.abs(day.net), currency)}`
@@ -148,13 +144,13 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
                 ? `Gained more by ${formatMoney(day.net, currency)}`
                 : 'No net change'
           }`}
-          className="ll-press flex flex-col items-center justify-center gap-1.5 py-1.5 bg-transparent hover:opacity-75 transition-opacity cursor-pointer"
+          className="ll-press min-h-[44px] flex flex-col items-center justify-center gap-1.5 py-1 bg-transparent hover:opacity-75 transition-opacity cursor-pointer"
         >
           <span
-            className={`text-[10px] font-medium uppercase tracking-wider leading-none ${
+            className={`text-[11px] font-medium leading-none ${
               day.isToday
                 ? 'text-[#FF5500] font-semibold'
-                : 'text-slate-900/50 dark:text-white/50'
+                : 'text-slate-900/45 dark:text-white/45'
             }`}
           >
             <span className="sm:hidden">{day.tinyLabel}</span>
@@ -163,7 +159,7 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
 
           <span
             className={`font-mono tabular-nums leading-none inline-flex items-center justify-center ${
-              isExpandedStyle ? 'text-[15px] sm:text-base w-8 h-8' : 'text-[13px] sm:text-[15px] w-7 h-7'
+              isExpandedStyle ? 'text-[15px] sm:text-base w-8.5 h-8.5' : 'text-[14px] sm:text-[15px] w-7.5 h-7.5'
             } rounded-full ${
               day.isToday
                 ? 'bg-[#FF5500] text-white font-bold'
@@ -189,11 +185,14 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
 
   if (variant === 'compact') {
     return (
-      <div className="w-full h-full flex flex-col justify-center px-3 sm:px-8 py-1.5">
+      <div className="w-full h-full flex flex-col justify-center px-4 sm:px-8 py-1.5">
         <div className="w-full max-w-[1220px] mx-auto flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2 px-1">
-            <span className="text-[11px] font-medium text-slate-900/70 dark:text-white/75 tracking-tight">
-              This week <span className="text-slate-900/40 dark:text-white/40 font-mono ml-1">{weekRange}</span>
+            <span className="text-xs font-semibold text-slate-900/80 dark:text-white/80 tracking-tight">
+              This week{' '}
+              <span className="text-slate-900/40 dark:text-white/40 font-mono font-normal ml-1">
+                {weekRange}
+              </span>
             </span>
           </div>
           {dayGrid}
@@ -203,28 +202,18 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
   }
 
   return (
-    <section
-      className={
-        variant === 'morph'
-          ? 'w-full h-full flex flex-col justify-center px-1 py-1.5 sm:py-2 space-y-2'
-          : 'px-1 py-1.5 sm:py-2 space-y-2'
-      }
-    >
-      <div className="flex items-baseline justify-between gap-3 flex-wrap px-1">
+    <section className="px-1 py-1 space-y-2">
+      <div className="flex items-baseline justify-between gap-3 flex-wrap px-0.5">
         <div className="flex items-baseline gap-2 min-w-0">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight">
+          <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white tracking-tight">
             This week
           </h2>
-          <span className="text-xs font-mono text-slate-900/45 dark:text-white/45 tabular-nums">
+          <span className="text-xs font-mono text-slate-500 tabular-nums">
             {weekRange}
           </span>
         </div>
 
-        <div
-          ref={totalsRef}
-          className="flex items-center gap-3 font-mono text-[11px] tabular-nums"
-          style={variant === 'morph' ? { opacity: 0, willChange: 'opacity, transform' } : undefined}
-        >
+        <div className="flex items-center gap-2.5 font-mono text-xs tabular-nums">
           <span className="text-red-600 dark:text-red-400">
             -{formatMoney(weekSpent, currency, { compact: weekSpent >= 10000 })}
           </span>
@@ -234,10 +223,10 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
           <span
             className={`font-semibold ${
               weekNet > 0.004
-                ? 'text-emerald-600 dark:text-emerald-400'
+                ? 'text-emerald-700 dark:text-emerald-400'
                 : weekNet < -0.004
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'text-slate-900/70 dark:text-white/70'
+                  ? 'text-red-700 dark:text-red-400'
+                  : 'text-slate-600 dark:text-white/70'
             }`}
           >
             {formatMoney(weekNet, currency, {
