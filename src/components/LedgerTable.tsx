@@ -125,7 +125,14 @@ export const LedgerTable = memo(function LedgerTable({
   };
 
   return (
-    <section className={isCompact ? 'space-y-2' : 'space-y-2.5'}>
+    <section
+      onContextMenu={isCompact ? (e) => e.preventDefault() : undefined}
+      className={
+        isCompact
+          ? 'space-y-2 select-none [-webkit-user-select:none] [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]'
+          : 'space-y-2.5'
+      }
+    >
       {/* Section Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
         <div className="flex items-baseline gap-2 min-w-0">
@@ -152,7 +159,7 @@ export const LedgerTable = memo(function LedgerTable({
           <button
             type="button"
             onClick={onViewAll}
-            className="text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors tabular-nums cursor-pointer"
+            className="text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors tabular-nums cursor-pointer select-none outline-none focus:outline-none focus-visible:outline-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]"
           >
             {remainingCount > 0 ? `See all (${filtered.length})` : `${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'}`}
           </button>
@@ -281,14 +288,14 @@ export const LedgerTable = memo(function LedgerTable({
                     type="button"
                     onClick={() => onEditEntry(entry)}
                     aria-label={`Edit ${entry.note || entry.category}`}
-                    className="ll-row-cv w-full min-h-[60px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 active:bg-slate-100/70 transition-colors cursor-pointer"
+                    className="ll-row-cv w-full min-h-[60px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer select-none [-webkit-user-select:none] [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] outline-none focus:outline-none focus-visible:outline-none"
                   >
                     {rowContent}
                   </button>
                 ) : (
                   <div
                     key={entry.id}
-                    className="ll-row-cv w-full min-h-[60px] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                    className="ll-row-cv w-full min-h-[60px] px-3.5 py-2.5 flex items-center justify-between gap-3 select-none [-webkit-user-select:none] [-webkit-touch-callout:none]"
                   >
                     {rowContent}
                   </div>
@@ -428,7 +435,7 @@ export const LedgerTable = memo(function LedgerTable({
                 <button
                   type="button"
                   onClick={onViewAll}
-                  className="w-full h-11 flex items-center justify-center gap-1 text-[13px] font-semibold text-[#C2410C] hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="w-full h-11 flex items-center justify-center gap-1 text-[13px] font-semibold text-[#C2410C] cursor-pointer select-none [-webkit-user-select:none] [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] outline-none focus:outline-none focus-visible:outline-none"
                 >
                   View all activity ({filtered.length})
                   <ChevronRight className="w-4 h-4" />
