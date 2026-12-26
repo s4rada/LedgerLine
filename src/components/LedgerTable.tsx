@@ -17,6 +17,8 @@ interface LedgerTableProps {
   onEditEntry?: (entry: LedgerEntry) => void;
   onDeleteEntry: (entry: LedgerEntry) => Promise<void>;
   onClearAccountFilter?: () => void;
+  maxEntries?: number;
+  onViewAll?: () => void;
 }
 
 const PAGE_SIZE = 60;
@@ -29,17 +31,20 @@ export const LedgerTable = memo(function LedgerTable({
   onEditEntry,
   onDeleteEntry,
   onClearAccountFilter,
+  maxEntries,
+  onViewAll,
 }: LedgerTableProps) {
+  const isCompact = typeof maxEntries === 'number' && maxEntries > 0;
   const [kindFilter, setKindFilter] = useState<'all' | EntryKind>('all');
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [visibleCount, setVisibleCount] = useState(isCompact ? maxEntries : PAGE_SIZE);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
-  }, [selectedAccountId, kindFilter, deferredSearch]);
+    setVisibleCount(isCompact ? maxEntries : PAGE_SIZE);
+  }, [selectedAccountId, kindFilter, deferredSearch, isCompact, maxEntries]);
 
   const accountMap = useMemo(() => {
     const map = new Map<string, Account>();
@@ -48,10 +53,10 @@ export const LedgerTable = memo(function LedgerTable({
   }, [accounts]);
 
   const filtered = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase();
+    const q = isCompact ? '' : deferredSearch.trim().toLowerCase();
     return entries.filter((e) => {
       if (selectedAccountId !== 'all' && e.accountId !== selectedAccountId) return false;
-      if (kindFilter !== 'all' && e.kind !== kindFilter) return false;
+      if (!isCompact && kindFilter !== 'all' && e.kind !== kindFilter) return false;
       if (q) {
         if (e.note.toLowerCase().includes(q)) return true;
         if (e.category.toLowerCase().includes(q)) return true;
@@ -61,11 +66,12 @@ export const LedgerTable = memo(function LedgerTable({
       }
       return true;
     });
-  }, [entries, selectedAccountId, kindFilter, deferredSearch, accountMap]);
+  }, [entries, selectedAccountId, kindFilter, deferredSearch, accountMap, isCompact]);
 
+  const cap = isCompact ? maxEntries : visibleCount;
   const visibleEntries = useMemo(
-    () => (filtered.length > visibleCount ? filtered.slice(0, visibleCount) : filtered),
-    [filtered, visibleCount],
+    () => (filtered.length > cap ? filtered.slice(0, cap) : filtered),
+    [filtered, cap],
   );
   const remainingCount = filtered.length - visibleEntries.length;
 
@@ -81,7 +87,11 @@ export const LedgerTable = memo(function LedgerTable({
 
   return (
     <section className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden">
-      <div className="px-4 py-3.5 border-b border-slate-100 flex flex-col gap-3">
+      <div
+        className={`px-4 border-b border-slate-100 flex flex-col ${
+          isCompact ? 'py-2.5 gap-0' : 'py-3.5 gap-3'
+        }`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <h2 className="text-[15px] font-semibold text-slate-900 tracking-tight">Activity</h2>
@@ -103,53 +113,65 @@ export const LedgerTable = memo(function LedgerTable({
               </span>
             )}
           </div>
-          <span className="text-xs text-slate-500 tabular-nums font-mono">
-            {selectedAccountId !== 'all' && filtered.length !== entries.length
-              ? `${filtered.length} of ${entries.length}`
-              : `${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'}`}
-          </span>
+          {isCompact && onViewAll && filtered.length > 0 ? (
+            <button
+              type="button"
+              onClick={onViewAll}
+              className="text-xs font-semibold text-[#C2410C] hover:underline tabular-nums cursor-pointer"
+            >
+              {remainingCount > 0 ? `View all (${filtered.length})` : `${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'}`}
+            </button>
+          ) : (
+            <span className="text-xs text-slate-500 tabular-nums font-mono">
+              {selectedAccountId !== 'all' && filtered.length !== entries.length
+                ? `${filtered.length} of ${entries.length}`
+                : `${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'}`}
+            </span>
+          )}
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <div className="relative flex-1 min-w-0">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search notes, categories, accounts..."
-              className="w-full pl-8.5 pr-3 h-9 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
-            />
-          </div>
+        {!isCompact && (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search notes, categories, accounts..."
+                className="w-full pl-8.5 pr-3 h-9 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF5500]/20 focus:border-[#FF5500]"
+              />
+            </div>
 
-          <div className="grid grid-cols-4 gap-0.5 p-1 bg-slate-100 rounded-xl shrink-0 sm:flex">
-            {(
-              [
-                ['all', 'All'],
-                ['purchase', 'Spent'],
-                ['income', 'In'],
-                ['adjustment', 'Set'],
-              ] as const
-            ).map(([val, label]) => (
-              <button
-                key={val}
-                type="button"
-                onClick={() => setKindFilter(val)}
-                className={`px-3 h-7 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                  kindFilter === val
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+            <div className="grid grid-cols-4 gap-0.5 p-1 bg-slate-100 rounded-xl shrink-0 sm:flex">
+              {(
+                [
+                  ['all', 'All'],
+                  ['purchase', 'Spent'],
+                  ['income', 'In'],
+                  ['adjustment', 'Set'],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setKindFilter(val)}
+                  className={`px-3 h-7 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                    kindFilter === val
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {filtered.length === 0 ? (
-        <div className="px-4 py-8 text-center">
+        <div className={`px-4 text-center ${isCompact ? 'py-6' : 'py-8'}`}>
           <p className="text-xs font-medium text-slate-700">
             {selectedAccountId !== 'all' && entries.length > 0
               ? `No entries for ${accountMap.get(selectedAccountId)?.name ?? 'this account'}`
@@ -180,7 +202,7 @@ export const LedgerTable = memo(function LedgerTable({
             return (
               <div
                 key={entry.id}
-                className="ll-row-cv px-4 py-3 flex items-center justify-between gap-2.5 hover:bg-slate-50/70 transition-colors"
+                className={`ll-row-cv px-4 ${isCompact ? 'py-2.5' : 'py-3'} flex items-center justify-between gap-2.5 hover:bg-slate-50/70 transition-colors`}
               >
                 {onEditEntry ? (
                   <button
@@ -293,14 +315,24 @@ export const LedgerTable = memo(function LedgerTable({
             );
           })}
           {remainingCount > 0 && (
-            <div className="px-3.5 py-2.5 text-center bg-slate-50/60">
-              <button
-                type="button"
-                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-                className="inline-flex items-center justify-center px-3 h-7.5 text-[11px] font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-lg hover:bg-[#FFE6D8] transition-colors cursor-pointer"
-              >
-                Show more ({remainingCount} remaining)
-              </button>
+            <div className="px-3.5 py-2 text-center bg-slate-50/60">
+              {isCompact && onViewAll ? (
+                <button
+                  type="button"
+                  onClick={onViewAll}
+                  className="inline-flex items-center justify-center px-3 h-7 text-[11px] font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-lg hover:bg-[#FFE6D8] transition-colors cursor-pointer"
+                >
+                  View all activity ({filtered.length})
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                  className="inline-flex items-center justify-center px-3 h-7.5 text-[11px] font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-lg hover:bg-[#FFE6D8] transition-colors cursor-pointer"
+                >
+                  Show more ({remainingCount} remaining)
+                </button>
+              )}
             </div>
           )}
         </div>
