@@ -150,11 +150,11 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
           </span>
 
           <span
-            className={`font-mono tabular-nums leading-none inline-flex items-center justify-center ${
-              isExpandedStyle ? 'text-[15px] sm:text-base w-8.5 h-8.5' : 'text-[14px] sm:text-[15px] w-7.5 h-7.5'
+            className={`font-mono tabular-nums leading-none inline-flex items-center justify-center transition-transform duration-200 ${
+              isExpandedStyle ? 'text-[15px] sm:text-base w-9 h-9' : 'text-[14px] sm:text-[15px] w-8 h-8'
             } rounded-full ${
               day.isToday
-                ? 'bg-[#FF5500] text-white font-bold'
+                ? 'bg-gradient-to-br from-[#FF7426] to-[#FF5500] text-white font-bold shadow-[0_6px_16px_-4px_rgba(255,85,0,0.65)] scale-105'
                 : 'text-slate-900 dark:text-white font-semibold'
             }`}
           >
@@ -194,7 +194,7 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
   }
 
   return (
-    <section className="px-1 py-1 space-y-2">
+    <section className="ll-glass-card rounded-3xl px-4 py-3.5 sm:px-5 sm:py-4 space-y-2.5">
       <div className="flex items-baseline justify-between gap-3 flex-wrap px-0.5">
         <div className="flex items-baseline gap-2 min-w-0">
           <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white tracking-tight">

@@ -726,7 +726,7 @@ export function LogEntryModal({
           {/* 2. Always-Visible Data Input + Save Row */}
           <div className="px-4 pt-3.5 pb-3 space-y-3 shrink-0">
             <div className="flex items-stretch gap-2">
-              <div className="flex-1 min-w-0 flex items-center bg-slate-50 border border-slate-200/80 focus-within:border-[#FF5500] focus-within:ring-2 focus-within:ring-[#FF5500]/15 rounded-2xl px-3.5 h-14 transition-[border-color,box-shadow] duration-150">
+              <div className="flex-1 min-w-0 flex items-center bg-slate-50 border border-slate-200/80 rounded-2xl px-3.5 h-14 transition-[border-color,box-shadow] duration-150">
                 <span
                   className={`font-mono text-2xl font-semibold mr-1.5 select-none ${
                     isEditingAdjustment
@@ -767,7 +767,7 @@ export function LogEntryModal({
                     setError(null);
                   }}
                   aria-label={mode === 'balance' ? 'New account balance' : 'Amount'}
-                  className="flex-1 min-w-0 bg-transparent font-mono text-[26px] font-bold text-slate-900 tabular-nums placeholder:text-slate-300 focus:outline-none"
+                  className="ll-amount-input flex-1 min-w-0 bg-transparent font-mono text-[26px] font-bold text-slate-900 tabular-nums placeholder:text-slate-300 outline-none focus:outline-none focus-visible:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
                 {amount && (
                   <button

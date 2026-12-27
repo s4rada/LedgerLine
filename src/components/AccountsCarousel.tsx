@@ -188,13 +188,18 @@ export const AccountsCarousel = memo(function AccountsCarousel({
             <article
               key={acc.id}
               data-account-card="true"
-              className={`snap-start shrink-0 w-[68%] sm:w-[calc(33.333%-7px)] rounded-2xl border transition-colors ${
+              className={`ll-card-play snap-start shrink-0 w-[68%] sm:w-[calc(33.333%-7px)] rounded-2xl border relative overflow-hidden ${
                 isSelected
-                  ? 'bg-white border-[#FF5500] ring-1 ring-[#FF5500]/20'
+                  ? 'll-glass-card border-[#FF5500] ring-1 ring-[#FF5500]/25'
                   : included
-                    ? 'bg-white border-slate-200/80 hover:border-slate-300'
-                    : 'bg-slate-50/70 border-slate-200/70 opacity-85'
+                    ? 'll-glass-card hover:border-white/95'
+                    : 'bg-slate-50/60 border-slate-200/60 opacity-85 backdrop-blur-md'
               }`}
+              style={{
+                backgroundImage: included
+                  ? `radial-gradient(80% 70% at 100% 0%, ${acc.color}1C 0%, transparent 65%)`
+                  : undefined,
+              }}
             >
               <div className="p-3.5 flex flex-col gap-2.5">
                 {/* Top row: functional account dot + name + generous include toggle */}

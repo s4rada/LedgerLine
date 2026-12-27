@@ -467,11 +467,14 @@ export const ThresholdOverview = memo(function ThresholdOverview({
             return (
               <article
                 key={acc.id}
-                className={`relative flex flex-col rounded-2xl border bg-white transition-colors ${
+                className={`ll-card-play relative flex flex-col rounded-2xl border bg-white transition-colors ${
                   isSelected
                     ? 'border-[#FF5500] ring-1 ring-[#FF5500]/20'
                     : 'border-slate-200/80 hover:border-slate-300'
                 }`}
+                style={{
+                  backgroundImage: `radial-gradient(75% 65% at 100% 0%, ${acc.color}18 0%, transparent 65%)`,
+                }}
               >
                 {/* Calm iOS Card Header with functional account color identifier */}
                 <div className="px-4 pt-3.5 pb-2 flex items-center justify-between gap-2">
@@ -738,14 +741,14 @@ export const ThresholdOverview = memo(function ThresholdOverview({
         <div
           ref={underlayLayerRef}
           aria-hidden="true"
-          className="absolute inset-x-3 sm:inset-x-6 top-0 z-0 pointer-events-none will-change-transform"
+          className="absolute inset-x-3 sm:inset-x-6 top-0 max-h-full overflow-hidden z-0 pointer-events-none will-change-transform"
           style={{ opacity: 0, visibility: 'hidden' }}
         >
           {listCard}
         </div>
         <div
           ref={detailLayerRef}
-          className="relative z-10 -mx-3 px-3 sm:-mx-6 sm:px-6 min-h-[calc(100dvh-130px)] will-change-transform"
+          className="relative z-10 -mx-3 px-3 sm:-mx-6 sm:px-6 -mb-[calc(92px+env(safe-area-inset-bottom))] pb-[calc(92px+env(safe-area-inset-bottom))] lg:-mb-8 lg:pb-8 min-h-[calc(100dvh-60px)] will-change-transform"
           style={{ backgroundColor: 'var(--ll-bg)' }}
         >
           <AccountDebitDetail
