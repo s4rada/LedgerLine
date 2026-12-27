@@ -390,7 +390,6 @@ html.dark .calendar-glass-bg {
 }
 
 .ll-ambient-stage {
-  position: relative;
   background:
     radial-gradient(68% 48% at 12% 4%, var(--ll-orb-1) 0%, transparent 66%),
     radial-gradient(58% 44% at 92% 18%, var(--ll-orb-2) 0%, transparent 64%),

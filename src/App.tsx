@@ -2627,9 +2627,9 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                       lastNonZeroScrollAtRef.current = Date.now();
                     }
                   }}
-                  className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-y-none w-full"
+                  className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-y-none touch-pan-y w-full"
                 >
-                    <div className="ll-stagger w-full max-w-[1220px] mx-auto px-3.5 sm:px-6 pt-3 sm:pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-8 space-y-5">
+                    <div className="ll-stagger w-full max-w-[1220px] mx-auto px-3.5 sm:px-6 pt-3 sm:pt-4 pb-[calc(112px+env(safe-area-inset-bottom))] lg:pb-8 space-y-5">
                     {dataError && (
                       <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-800">
                         {dataError.toLowerCase().includes('quota exceeded')
@@ -2784,7 +2784,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                                 onClick={() => openForecast()}
                                 className="ll-press ll-glass-chip flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 h-10.5 text-xs sm:text-[13px] font-semibold text-white hover:bg-white/30 rounded-full whitespace-nowrap shrink-0 cursor-pointer"
                               >
-                                <Sparkles className="w-3.5 h-3.5" />
                                 Forecast
                               </button>
                               <button
@@ -2896,7 +2895,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             </div>
           </div>
         ) : (
-          <div className="ll-ambient-stage flex-1 flex flex-col min-h-[100dvh]">
+          <div className="relative ll-ambient-stage flex-1 flex flex-col min-h-[100dvh]">
             <div aria-hidden="true" className="ll-ambient-orb ll-ambient-orb-1" />
             <div aria-hidden="true" className="ll-ambient-orb ll-ambient-orb-2" />
             <div aria-hidden="true" className="ll-ambient-orb ll-ambient-orb-3" />
@@ -3225,8 +3224,20 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
         )}
       </div>
 
-      {/* Floating iOS Liquid-Glass Bottom Dock + Right-Thumb Quick Log */}
+      {/* Floating Left-Thumb Quick Log + iOS Liquid-Glass Bottom Dock */}
       <div className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[408px] flex items-center gap-2.5 ll-nova-nav-pinned touch-manipulation select-none">
+        {accounts.length > 0 && (
+          <button
+            type="button"
+            onClick={() => openLogPurchase()}
+            aria-label="Quick log entry"
+            title="Log entry"
+            className="ll-press ll-fab-log w-[58px] h-[58px] rounded-full text-white inline-flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <Plus className="w-6 h-6" strokeWidth={2.5} />
+          </button>
+        )}
+
         <nav
           aria-label="Primary navigation"
           className="flex-1 min-w-0 rounded-full p-1 ll-glass-nav"
@@ -3267,18 +3278,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             })}
           </div>
         </nav>
-
-        {accounts.length > 0 && (
-          <button
-            type="button"
-            onClick={() => openLogPurchase()}
-            aria-label="Quick log entry"
-            title="Log entry"
-            className="ll-press ll-fab-log w-[58px] h-[58px] rounded-full text-white inline-flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <Plus className="w-6 h-6" strokeWidth={2.5} />
-          </button>
-        )}
       </div>
 
       {/* Modals / Mobile Bottom Sheets (mounted & loaded lazily only when opened) */}
