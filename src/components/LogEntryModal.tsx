@@ -630,10 +630,10 @@ export function LogEntryModal({
       {/* Generous ~1/4+ viewport sheet height with internal scrolling drawers */}
       <div
         ref={sheetRef}
-        className="ll-sheet w-full sm:max-w-md bg-white border border-slate-200/80 rounded-t-[28px] sm:rounded-3xl overflow-hidden min-h-[30dvh] sm:min-h-[290px] max-h-[84dvh] flex flex-col shadow-2xl"
+        className="ll-sheet w-full sm:max-w-md bg-[var(--ll-surface)] border border-[var(--ll-border-soft)] rounded-t-[28px] sm:rounded-[28px] overflow-hidden min-h-[30dvh] sm:min-h-[290px] max-h-[86dvh] flex flex-col shadow-2xl"
       >
         <div
-          className="sm:hidden w-9 h-1 bg-slate-300/90 rounded-full mx-auto mt-2.5 shrink-0"
+          className="sm:hidden w-9 h-1 bg-[var(--ll-border)] rounded-full mx-auto mt-2.5 shrink-0"
           aria-hidden="true"
         />
 
@@ -671,22 +671,22 @@ export function LogEntryModal({
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-xl">
+            <div className="flex items-center gap-0.5 p-1 bg-[var(--ll-surface-alt)] rounded-full">
               {(isEditing
                 ? ([
-                    { id: 'purchase', label: 'Spent' },
-                    { id: 'income', label: 'Received' },
+                    { id: 'purchase', label: 'Purchase' },
+                    { id: 'income', label: 'Income' },
                   ] as const)
                 : canTransfer
                   ? ([
-                      { id: 'purchase', label: 'Spent' },
-                      { id: 'income', label: 'Received' },
+                      { id: 'purchase', label: 'Purchase' },
+                      { id: 'income', label: 'Income' },
                       { id: 'transfer', label: 'Transfer' },
                       { id: 'balance', label: 'Balance' },
                     ] as const)
                   : ([
-                      { id: 'purchase', label: 'Spent' },
-                      { id: 'income', label: 'Received' },
+                      { id: 'purchase', label: 'Purchase' },
+                      { id: 'income', label: 'Income' },
                       { id: 'balance', label: 'Balance' },
                     ] as const)
               ).map(({ id, label }) => (
@@ -694,14 +694,14 @@ export function LogEntryModal({
                   key={id}
                   type="button"
                   onClick={() => handleModeSwitch(id)}
-                  className={`flex-1 h-8.5 px-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`flex-1 h-9 px-2 text-xs font-semibold rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                     mode === id
                       ? id === 'purchase'
-                        ? 'bg-white text-[#C2410C] shadow-xs'
+                        ? 'bg-[var(--ll-surface)] text-[var(--ll-accent-text)] shadow-xs'
                         : id === 'income'
-                          ? 'bg-white text-emerald-700 shadow-xs'
-                          : 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[var(--ll-surface)] text-[var(--ll-positive)] shadow-xs'
+                          : 'bg-[var(--ll-surface)] text-[var(--ll-text)] shadow-xs'
+                      : 'text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]'
                   }`}
                 >
                   {label}
@@ -725,19 +725,19 @@ export function LogEntryModal({
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 justify-between">
           {/* 2. Always-Visible Data Input + Save Row */}
           <div className="px-4 pt-3.5 pb-3 space-y-3 shrink-0">
-            <div className="flex items-stretch gap-2">
-              <div className="flex-1 min-w-0 flex items-center bg-slate-50 border border-slate-200/80 rounded-2xl px-3.5 h-14 transition-[border-color,box-shadow] duration-150">
+            <div className="flex items-stretch gap-2.5">
+              <div className="flex-1 min-w-0 flex items-center border-b border-[var(--ll-border)] px-1 h-16 transition-colors focus-within:border-[var(--ll-accent)]">
                 <span
-                  className={`font-mono text-2xl font-semibold mr-1.5 select-none ${
+                  className={`font-editorial text-[32px] font-medium mr-1.5 select-none ${
                     isEditingAdjustment
                       ? adjustmentSign === 'decrease'
-                        ? 'text-[#FF5500]'
-                        : 'text-emerald-600'
+                        ? 'text-[var(--ll-accent)]'
+                        : 'text-[var(--ll-positive)]'
                       : mode === 'purchase'
-                        ? 'text-[#FF5500]'
+                        ? 'text-[var(--ll-accent)]'
                         : mode === 'income'
-                          ? 'text-emerald-600'
-                          : 'text-slate-900'
+                          ? 'text-[var(--ll-positive)]'
+                          : 'text-[var(--ll-text)]'
                   }`}
                 >
                   {isEditingAdjustment
@@ -767,7 +767,7 @@ export function LogEntryModal({
                     setError(null);
                   }}
                   aria-label={mode === 'balance' ? 'New account balance' : 'Amount'}
-                  className="ll-amount-input flex-1 min-w-0 bg-transparent font-mono text-[26px] font-bold text-slate-900 tabular-nums placeholder:text-slate-300 outline-none focus:outline-none focus-visible:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="ll-amount-input flex-1 min-w-0 bg-transparent margin-num text-[38px] font-medium text-[var(--ll-text)] placeholder:text-[var(--ll-text-faint)]/45 outline-none focus:outline-none focus-visible:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
                 {amount && (
                   <button
@@ -787,16 +787,16 @@ export function LogEntryModal({
               <button
                 type="submit"
                 disabled={saving || deleting}
-                className={`ll-press px-5 h-14 rounded-2xl text-[13px] font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
+                className={`ll-press px-5 h-14 rounded-full text-[13.5px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
                   isEditingAdjustment
                     ? adjustmentSign === 'decrease'
-                      ? 'bg-[#FF5500] hover:bg-[#E64D00]'
-                      : 'bg-emerald-600 hover:bg-emerald-700'
+                      ? 'bg-[var(--ll-accent)] hover:bg-[var(--ll-accent-hover)] text-white'
+                      : 'bg-[var(--ll-positive)] hover:opacity-90 text-white'
                     : mode === 'purchase'
-                      ? 'bg-[#FF5500] hover:bg-[#E64D00]'
+                      ? 'bg-[var(--ll-accent)] hover:bg-[var(--ll-accent-hover)] text-white'
                       : mode === 'income'
-                        ? 'bg-emerald-600 hover:bg-emerald-700'
-                        : 'bg-slate-900 hover:bg-slate-800'
+                        ? 'bg-[var(--ll-positive)] hover:opacity-90 text-white'
+                        : 'bg-[var(--ll-text)] text-[var(--ll-bg)] hover:opacity-90'
                 }`}
               >
                 {saving
@@ -1299,14 +1299,14 @@ export function LogEntryModal({
             </div>
           )}
 
-          <div className="px-4 py-3 border-t border-slate-100 shrink-0 bg-white flex items-center gap-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="px-4 py-3 border-t border-[var(--ll-border-soft)] shrink-0 bg-[var(--ll-surface)] flex items-center gap-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {isEditing && onDeleteEntry && (
               confirmDelete ? (
                 <button
                   type="button"
                   disabled={deleting}
                   onClick={() => void handleDeleteCurrent()}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 h-11 text-[13px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded-2xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 h-11 text-[13px] font-semibold text-white bg-[var(--ll-negative-bar)] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
                 >
                   <Trash2 className="w-4 h-4" />
                   {deleting ? 'Deleting...' : 'Confirm delete'}
@@ -1316,7 +1316,7 @@ export function LogEntryModal({
                   type="button"
                   onClick={() => setConfirmDelete(true)}
                   aria-label="Delete entry"
-                  className="inline-flex items-center justify-center w-11 h-11 text-red-600 bg-red-50 hover:bg-red-100 rounded-2xl transition-colors shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center w-11 h-11 text-[var(--ll-negative)] bg-[var(--ll-negative-soft)] hover:opacity-85 rounded-full transition-colors shrink-0 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -1329,7 +1329,7 @@ export function LogEntryModal({
                 onClick={() => void handleDuplicateCurrent()}
                 title="Repeat this entry for today"
                 aria-label="Duplicate entry for today"
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 h-11 text-[13px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 rounded-2xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 px-4 h-11 text-[13px] font-medium text-[var(--ll-text)] bg-[var(--ll-surface-alt)] hover:opacity-85 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
               >
                 <Copy className="w-3.5 h-3.5" />
                 Repeat
@@ -1338,7 +1338,7 @@ export function LogEntryModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 h-11 text-[13px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/70 rounded-2xl transition-colors cursor-pointer"
+              className="flex-1 h-11 text-[13px] font-medium text-[var(--ll-text)] bg-[var(--ll-surface-alt)] hover:opacity-85 rounded-full transition-colors cursor-pointer"
             >
               Cancel
             </button>

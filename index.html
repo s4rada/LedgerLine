@@ -3,24 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#FF5500" />
+    <meta name="theme-color" content="#10120F" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Ledgerline" />
+    <meta name="apple-mobile-web-app-title" content="MARGIN" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
-    <title>Ledgerline — Budget & Threshold Tracker</title>
+    <title>MARGIN — Know what's yours to spend.</title>
     <meta
       name="description"
-      content="Track bank accounts, log purchases, adjust balances directly, and monitor spending or loss thresholds with interactive charts."
+      content="MARGIN helps you understand your available money, monitor financial thresholds, manage multiple accounts, and see your real breathing room."
     />
-    <meta property="og:title" content="Ledgerline — Budget & Threshold Tracker" />
+    <meta property="og:title" content="MARGIN — Know what's yours to spend." />
     <meta
       property="og:description"
-      content="Track bank accounts, log purchases, adjust balances directly, and monitor spending or loss thresholds with interactive charts."
+      content="MARGIN helps you understand your available money, monitor financial thresholds, manage multiple accounts, and see your real breathing room."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -29,32 +29,37 @@
     <link rel="preconnect" href="https://firestore.googleapis.com" />
     <link rel="preconnect" href="https://identitytoolkit.googleapis.com" />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..500&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('ledgerline_theme_mode') || 'dark';
+          var root = document.documentElement;
+          if (mode === 'dark' || mode === 'amoled') root.classList.add('dark');
+          if (mode === 'amoled') root.classList.add('amoled');
+          root.dataset.theme = mode;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute('content', mode === 'amoled' ? '#000000' : mode === 'dark' ? '#10120F' : '#F1F2E9');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="text-slate-900 antialiased">
+  <body class="antialiased">
     <div id="root">
       <div
-        style="position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;background:#FF5500;padding:0 20px;box-sizing:border-box;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#FFFFFF;user-select:none;"
+        style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#10120F;padding:0 24px;box-sizing:border-box;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#F5F5EF;user-select:none;"
       >
-        <div style="display:flex;flex-direction:column;align-items:flex-start;width:100%;">
-          <span style="display:flex;width:100%;align-items:stretch;gap:0.055em;padding:0.04em 0;font-weight:800;text-transform:uppercase;white-space:nowrap;font-size:clamp(2.05rem,9.6vw,7.2rem);">
-            <span style="flex-shrink:0;letter-spacing:0.015em;font-size:1em;line-height:0.78;">LEDGER</span>
-            <span style="display:flex;flex:1;min-width:0;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:0.03em 0 0.035em;">
-              <span style="letter-spacing:0.02em;font-size:0.73em;line-height:0.7;">LINE</span>
-              <span style="flex:1;display:flex;align-items:center;width:62%;">
-                <span style="flex:1;height:3.25px;background:#FFFFFF;border-radius:9999px 0 0 9999px;margin-right:-0.5px;"></span>
-                <svg viewBox="0 0 8 8" preserveAspectRatio="xMaxYMid meet" style="width:auto;height:max(5.5px,0.11em);flex-shrink:0;">
-                  <path d="M0 4 H6.8 M4.1 1.4 L6.8 4 L4.1 6.6" fill="none" stroke="currentColor" stroke-width="3.25" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </span>
-            </span>
-          </span>
-          <span style="margin-top:10px;font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:0.14em;opacity:0.9;">
-            Track your finances
-          </span>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="display:inline-block;width:10px;height:10px;border-radius:999px;background:#C8F169;"></span>
+          <span style="font-size:28px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;">MARGIN</span>
         </div>
+        <span style="margin-top:10px;font-size:13px;font-weight:400;color:#999E91;">
+          Know what's yours to spend.
+        </span>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

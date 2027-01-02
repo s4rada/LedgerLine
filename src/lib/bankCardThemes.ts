@@ -452,3 +452,29 @@ export function resolveBankCardTheme(
     shadow: `0 22px 42px -18px rgba(${picked.shadowRgb}, 0.56), 0 6px 16px -8px rgba(15, 23, 42, 0.28)`,
   };
 }
+
+export function getInstitutionMonogram(account: { institution?: string | null; name?: string | null }): string {
+  const source = (account.institution || account.name || 'M').trim();
+  const words = source.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
+
+export function extractSwatchColor(background: string, fallback: string): string {
+  const hexes = background.match(/#[0-9a-fA-F]{6}/g);
+  if (hexes && hexes.length >= 2) return hexes[1];
+  if (hexes && hexes.length === 1) return hexes[0];
+  return fallback || '#FF5500';
+}
+
+export function deriveCardSuffix(id: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i += 1) {
+    hash ^= id.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return String(hash % 10000).padStart(4, '0');
+}
+

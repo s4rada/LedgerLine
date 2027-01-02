@@ -1,15 +1,7 @@
 import { useState } from 'react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ReferenceLine,
-  ResponsiveContainer,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { ArrowDownRight, ArrowUpRight, Loader2, ShieldCheck, UserRound } from 'lucide-react';
-import { LedgerlineLogo } from './LedgerlineLogo';
+import { ArrowRight, Loader2, ShieldCheck, UserRound } from 'lucide-react';
+import onboardingArtwork from '../assets/images/margin_lime_onboarding_1798908493756.jpg';
+import { MarginLogo } from './MarginLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthGateProps {
@@ -17,21 +9,12 @@ interface AuthGateProps {
   onGuestSignIn: () => Promise<void>;
 }
 
-const PREVIEW_SERIES = [
-  { label: 'Day 1', balance: 12000 },
-  { label: 'Day 5', balance: 11680 },
-  { label: 'Day 9', balance: 11420 },
-  { label: 'Day 13', balance: 11910 },
-  { label: 'Day 17', balance: 11340 },
-  { label: 'Day 21', balance: 11180 },
-  { label: 'Day 25', balance: 11590 },
-];
-
 export function AuthGate({ onSignIn, onGuestSignIn }: AuthGateProps) {
+  const [expanded, setExpanded] = useState(false);
   const [submitting, setSubmitting] = useState<'google' | 'guest' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const handleClick = async () => {
+  const handleGoogleSignIn = async () => {
     setError(null);
     setSubmitting('google');
     try {
@@ -48,220 +31,154 @@ export function AuthGate({ onSignIn, onGuestSignIn }: AuthGateProps) {
     }
   };
 
-  const handleGuestClick = async () => {
+  const handleGuest = async () => {
     setError(null);
     setSubmitting('guest');
     try {
       await onGuestSignIn();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Guest sign-in failed. Please try again.';
-      if (
-        msg.includes('operation-not-allowed') ||
-        msg.includes('admin-restricted-operation')
-      ) {
-        setError(
-          'Guest sign-in is disabled in Firebase Console. Enable Anonymous under Authentication → Sign-in method.',
-        );
-      } else {
-        setError(msg);
-      }
+      setError(err instanceof Error ? err.message : 'Guest sign-in failed. Please try again.');
     } finally {
       setSubmitting(null);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F7F9] flex flex-col">
-      <div className="sticky top-0 z-30 h-[env(safe-area-inset-top)] w-full bg-[#FF5500] shrink-0 ll-elastic-header" aria-hidden="true" />
-      <header className="w-full max-w-6xl mx-auto px-5 sm:px-6 py-4 flex items-center justify-between gap-4">
-        <LedgerlineLogo strokePx={1.85} className="text-slate-900 text-lg shrink-0" />
-        <div className="flex items-center gap-2 shrink-0">
-          <PWAInstallButton variant="settings" />
-          <button
-            type="button"
-            onClick={handleClick}
-            disabled={submitting !== null}
-            className="px-4 py-2 text-sm font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {submitting !== null ? 'Signing in...' : 'Sign in'}
-          </button>
+    <div className="relative min-h-[100dvh] w-full overflow-hidden bg-[#10120F] text-[#F5F5EF] flex flex-col justify-between">
+      {/* Full-bleed obsidian & electric lime sculptural 3D artwork */}
+      <img
+        src={onboardingArtwork}
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 w-full h-full object-cover object-top scale-[1.02] select-none"
+      />
+
+      {/* Atmospheric gradient scrim ensuring ultra-crisp legibility */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(16,18,15,0.52) 0%, rgba(16,18,15,0.08) 34%, rgba(16,18,15,0.62) 60%, rgba(16,18,15,0.96) 85%, #10120F 100%)',
+        }}
+      />
+
+      {/* Top Bar */}
+      <header className="relative z-10 w-full max-w-6xl mx-auto px-6 sm:px-10 pt-[max(24px,env(safe-area-inset-top))] flex items-center justify-between gap-4">
+        <MarginLogo className="text-[16px] sm:text-[17px] text-[#F5F5EF]" />
+        <div className="shrink-0">
+          <PWAInstallButton />
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-5 sm:px-6 py-4 sm:py-6 lg:py-8 grid lg:grid-cols-12 gap-6 lg:gap-10 items-center">
-        <section className="lg:col-span-5">
-          <p className="text-xs font-medium text-slate-500 mb-3">
-            Personal accounts · Spending & loss thresholds
-          </p>
-          <h1
-            className="text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-slate-900 leading-[1.12] mb-5"
-            style={{ textWrap: 'balance' }}
-          >
-            Track every balance against the limit you set.
-          </h1>
-          <p className="text-[15px] leading-relaxed text-slate-600 mb-8 max-w-md">
-            Add bank accounts with a starting balance, log purchases or update a total directly,
-            and see how far each account is up, down, or close to your spending or loss threshold.
-          </p>
+      {/* Bottom Editorial Display & Get Started Flow */}
+      <main className="relative z-10 w-full max-w-6xl mx-auto px-6 sm:px-10 pb-[max(34px,env(safe-area-inset-bottom))] pt-16">
+        <div className="max-w-xl space-y-6">
+          <div className="space-y-4">
+            <h1 className="font-editorial font-medium text-[46px] sm:text-[64px] lg:text-[72px] leading-[0.98] tracking-[-0.03em] text-[#F5F5EF]">
+              Your money.
+              <br />
+              <span className="italic font-normal text-[#C8F169]">Your perspective.</span>
+            </h1>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handleClick}
-              disabled={submitting !== null}
-              className="inline-flex items-center justify-center gap-3 px-6 h-11 text-sm font-semibold text-white bg-[#FF5500] rounded-xl hover:bg-[#E64D00] disabled:opacity-60 transition-colors cursor-pointer shadow-xs"
+            <p className="text-[15.5px] sm:text-[17px] leading-[1.52] text-[#999E91] max-w-[44ch]">
+              See what is truly yours to spend, guard your limits, and move with clarity across
+              every account.
+            </p>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-[#E5584C]/40 bg-[#E5584C]/14 px-4 py-3 text-[13px] text-[#FFC4BF]"
             >
-              {submitting === 'google' ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="#EA4335"
-                    d="M12 5.04c1.66 0 3.16.57 4.33 1.7l3.25-3.25C17.61 1.66 15.05.5 12 .5 7.39.5 3.43 3.14 1.52 7l3.79 2.94C6.21 7.21 8.87 5.04 12 5.04z"
-                  />
-                  <path
-                    fill="#4285F4"
-                    d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.71 2.88c2.16-1.99 3.71-4.92 3.71-8.7z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.31 14.06A7.22 7.22 0 0 1 4.93 12c0-.72.13-1.41.38-2.06L1.52 7A11.49 11.49 0 0 0 .5 12c0 1.86.44 3.62 1.22 5.18l3.59-3.12z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 23.5c3.24 0 5.95-1.07 7.94-2.9l-3.71-2.88c-1.07.72-2.45 1.16-4.23 1.16-3.13 0-5.79-2.17-6.69-5.06l-3.59 3.12C3.63 20.86 7.59 23.5 12 23.5z"
-                  />
-                </svg>
-              )}
-              <span>{submitting === 'google' ? 'Connecting...' : 'Continue with Google'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleGuestClick}
-              disabled={submitting !== null}
-              className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
-            >
-              {submitting === 'guest' ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <UserRound className="w-4 h-4 text-slate-600 shrink-0" />
-              )}
-              <span>{submitting === 'guest' ? 'Starting guest...' : 'Use as guest'}</span>
-            </button>
-          </div>
-
-          {error && <p className="mt-3 text-xs text-red-700 font-medium">{error}</p>}
-
-          <div className="mt-8 pt-6 border-t border-slate-200 flex items-start gap-2.5 text-xs text-slate-500">
-            <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-            <span>
-              Private to your account. Sign in with Google to sync across devices, or start
-              immediately as a guest.
-            </span>
-          </div>
-        </section>
-
-        <section className="lg:col-span-7">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6">
-            <div className="flex flex-wrap items-baseline justify-between gap-3 pb-4 border-b border-slate-100">
-              <div>
-                <p className="text-xs text-slate-500 mb-1">Sample layout · Balance & floor line</p>
-                <div className="flex items-baseline gap-3">
-                  <span className="font-mono text-2xl sm:text-3xl font-semibold text-slate-900 tabular-nums">
-                    $11,590.00
-                  </span>
-                  <span className="inline-flex items-center gap-0.5 text-xs font-medium text-red-700 tabular-nums">
-                    <ArrowDownRight className="w-3.5 h-3.5" />
-                    -$410.00 (-3.4%)
-                  </span>
-                </div>
-              </div>
-              <div className="text-right">
-                <p className="text-xs text-slate-500 mb-1">10% loss threshold</p>
-                <p className="font-mono text-sm font-medium text-slate-900 tabular-nums">
-                  Floor $10,800.00
-                </p>
-              </div>
+              {error}
             </div>
+          )}
 
-            <div className="h-44 sm:h-52 w-full mt-4">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={PREVIEW_SERIES} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="previewFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#FF5500" stopOpacity={0.22} />
-                      <stop offset="95%" stopColor="#FF5500" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fontSize: 11, fill: '#64748B' }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    domain={[10500, 12300]}
-                    tick={{ fontSize: 11, fill: '#64748B' }}
-                    axisLine={false}
-                    tickLine={false}
-                    width={52}
-                    tickFormatter={(v) => `$${(v / 1000).toFixed(1)}k`}
-                  />
-                  <ReferenceLine
-                    y={12000}
-                    stroke="#64748B"
-                    strokeDasharray="4 4"
-                    label={{
-                      value: 'Start',
-                      position: 'insideTopRight',
-                      fontSize: 10,
-                      fill: '#64748B',
-                    }}
-                  />
-                  <ReferenceLine
-                    y={10800}
-                    stroke="#DC2626"
-                    strokeDasharray="4 4"
-                    label={{
-                      value: 'Floor (10%)',
-                      position: 'insideBottomRight',
-                      fontSize: 10,
-                      fill: '#DC2626',
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="balance"
-                    stroke="#FF5500"
-                    strokeWidth={2.5}
-                    fill="url(#previewFill)"
-                    isAnimationActive={false}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
+          {!expanded ? (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setExpanded(true)}
+                className="ll-press margin-btn-lime group h-[56px] px-8 rounded-full text-[15.5px] font-bold inline-flex items-center justify-center gap-2.5 cursor-pointer"
+              >
+                <span>Get Started</span>
+                <ArrowRight className="w-4.5 h-4.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+              </button>
 
-            <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-3 gap-4">
-              <div>
-                <p className="text-xs text-slate-500 mb-1">Limit used</p>
-                <p className="font-mono text-sm font-semibold text-slate-900 tabular-nums">34.2%</p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 mb-1">Buffer left</p>
-                <p className="font-mono text-sm font-semibold text-emerald-700 tabular-nums inline-flex items-center gap-1">
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                  $790.00
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 mb-1">Direct updates</p>
-                <p className="text-sm font-medium text-slate-900">Purchases or balance sync</p>
-              </div>
+              <button
+                type="button"
+                onClick={() => void handleGuest()}
+                disabled={submitting !== null}
+                className="ll-press h-[56px] px-6 rounded-full border border-white/16 bg-[#1D211B]/80 hover:bg-[#242921] text-[#F5F5EF] text-[14.5px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {submitting === 'guest' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <UserRound className="w-4 h-4 text-[#C8F169]" />
+                )}
+                <span>Continue as Guest</span>
+              </button>
             </div>
-          </div>
-        </section>
+          ) : (
+            <div className="ll-view space-y-3 pt-1 max-w-sm">
+              <button
+                type="button"
+                onClick={() => void handleGoogleSignIn()}
+                disabled={submitting !== null}
+                className="ll-press w-full h-[54px] px-6 rounded-full bg-[#F1F2E9] hover:bg-white text-[#10120F] text-[15px] font-semibold inline-flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60 shadow-[0_18px_36px_-14px_rgba(0,0,0,0.65)]"
+              >
+                {submitting === 'google' ? (
+                  <Loader2 className="w-4.5 h-4.5 animate-spin" />
+                ) : (
+                  <svg className="w-4.5 h-4.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                    />
+                  </svg>
+                )}
+                <span>Continue with Google</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleGuest()}
+                disabled={submitting !== null}
+                className="ll-press w-full h-[50px] px-6 rounded-full border border-white/16 bg-[#1D211B]/80 hover:bg-[#242921] text-[#F5F5EF] text-[14px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {submitting === 'guest' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <UserRound className="w-4 h-4 text-[#C8F169]" />
+                )}
+                <span>Explore as Guest</span>
+              </button>
+
+              <p className="inline-flex items-center gap-1.5 text-[12px] text-[#999E91] pt-1 pl-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#27C879] shrink-0" />
+                Private cloud sync · Upgrade guest data anytime.
+              </p>
+            </div>
+          )}
+
+          <p className="text-[11.5px] font-mono uppercase tracking-[0.1em] text-[#6F7567] pt-2">
+            MARGIN — Know what’s yours to spend.
+          </p>
+        </div>
       </main>
     </div>
   );

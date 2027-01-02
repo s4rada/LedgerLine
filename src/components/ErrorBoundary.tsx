@@ -52,11 +52,11 @@ export class ErrorBoundary extends Component<Props, State> {
     }
 
     return (
-      <div className="min-h-screen bg-[#F6F7F9] flex items-center justify-center p-6">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8">
-          <div className="flex items-center gap-3 text-red-700 mb-4">
+      <div className="min-h-screen bg-[var(--ll-bg)] flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-[var(--ll-surface)] border border-[var(--ll-border)] rounded-2xl p-8">
+          <div className="flex items-center gap-3 text-[var(--ll-negative)] mb-4">
             <AlertTriangle className="w-5 h-5 shrink-0" />
-            <h1 className="text-lg font-semibold text-slate-900">Unable to load Ledgerline</h1>
+            <h1 className="text-lg font-semibold text-[var(--ll-text)]">Unable to load MARGIN</h1>
           </div>
           <p className="text-sm text-slate-600 leading-relaxed mb-4">{this.state.message}</p>
           {this.state.isQuota && (

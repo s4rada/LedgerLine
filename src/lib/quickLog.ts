@@ -64,9 +64,9 @@ export function getThemeMode(): ThemeMode {
   try {
     const raw = window.localStorage.getItem(THEME_MODE_KEY);
     if (raw === 'dark' || raw === 'amoled' || raw === 'light') return raw;
-    return 'light';
+    return 'dark';
   } catch {
-    return 'light';
+    return 'dark';
   }
 }
 
@@ -76,9 +76,14 @@ export function applyThemeMode(mode: ThemeMode): void {
   root.classList.toggle('dark', mode === 'dark' || mode === 'amoled');
   root.classList.toggle('amoled', mode === 'amoled');
   root.dataset.theme = mode;
+  const themeColor = mode === 'amoled' ? '#000000' : mode === 'dark' ? '#10120F' : '#F1F2E9';
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute('content', '#FF5500');
+    meta.setAttribute('content', themeColor);
+  }
+  const appleMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (appleMeta) {
+    appleMeta.setAttribute('content', mode === 'light' ? 'default' : 'black-translucent');
   }
 }
 

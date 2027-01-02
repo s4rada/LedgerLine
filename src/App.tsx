@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   linkWithPopup,
   onAuthStateChanged,
@@ -8,20 +8,13 @@ import {
   type User,
 } from 'firebase/auth';
 import {
-  ArrowDownRight,
-  ArrowUpRight,
   BarChart3,
   Calendar,
   CalendarClock,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
-  EyeOff,
   Home,
-  Menu,
+  Landmark,
   Plus,
-  Sparkles,
-  Wallet,
+  ReceiptText,
 } from 'lucide-react';
 import { auth, googleProvider, wakeFirestoreNetwork } from './lib/firebase';
 import {
@@ -74,9 +67,7 @@ import { addDaysIso, diffDaysIso } from './lib/financeInsights';
 import {
   computeAccountMetrics,
   computeBudgetProgress,
-  formatDateRangeShort,
   formatMoney,
-  formatPercent,
   isAccountIncluded,
   pickActiveBudget,
   roundMoney,
@@ -91,13 +82,11 @@ import {
   type TimeBudget,
 } from './types/budget';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { AccountsCarousel } from './components/AccountsCarousel';
-import { WeeklyCalendarStrip } from './components/WeeklyCalendarStrip';
-import { LedgerlineLogo } from './components/LedgerlineLogo';
-import coverIllustration from './assets/images/ledgerline_cover_faceless_1798250248337.jpg';
-import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { MarginLogo } from './components/MarginLogo';
+import { MarginHomeView } from './components/MarginHomeView';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import { StartupSplash } from './components/StartupSplash';
-import { runNovaCircleReveal } from './lib/novaReveal';
+import { triggerHaptic } from './lib/haptics';
 
 const AuthGate = lazy(() =>
   import('./components/AuthGate').then((m) => ({ default: m.AuthGate })),
@@ -111,84 +100,73 @@ const LogEntryModal = lazy(() =>
 const AdjustBalanceModal = lazy(() =>
   import('./components/AdjustBalanceModal').then((m) => ({ default: m.AdjustBalanceModal })),
 );
-const AccountsPopupModal = lazy(() =>
-  import('./components/AccountsPopupModal').then((m) => ({ default: m.AccountsPopupModal })),
-);
-const SpendingCalendar = lazy(() =>
-  import('./components/SpendingCalendar').then((m) => ({ default: m.SpendingCalendar })),
-);
 const DaySpendingModal = lazy(() =>
   import('./components/DaySpendingModal').then((m) => ({ default: m.DaySpendingModal })),
 );
-const loadCashflowInsightsCard = () =>
-  import('./components/CashflowInsightsCard').then((m) => ({
-    default: m.CashflowInsightsCard,
-  }));
-const loadAccountsDistributionCard = () =>
-  import('./components/AccountsDistributionCard').then((m) => ({
-    default: m.AccountsDistributionCard,
-  }));
-const loadWeeklyAnalyticsPanel = () =>
-  import('./components/WeeklyAnalyticsPanel').then((m) => ({ default: m.WeeklyAnalyticsPanel }));
-const loadChartsPanel = () =>
-  import('./components/ChartsPanel').then((m) => ({ default: m.ChartsPanel }));
-const loadThresholdOverview = () =>
-  import('./components/ThresholdOverview').then((m) => ({ default: m.ThresholdOverview }));
-const loadLedgerTable = () =>
-  import('./components/LedgerTable').then((m) => ({ default: m.LedgerTable }));
-const loadBudgetHistoryPanel = () =>
-  import('./components/BudgetHistoryPanel').then((m) => ({ default: m.BudgetHistoryPanel }));
-const loadSettingsPanel = () =>
-  import('./components/SettingsPanel').then((m) => ({ default: m.SettingsPanel }));
-
-const CashflowInsightsCard = lazy(loadCashflowInsightsCard);
-const AccountsDistributionCard = lazy(loadAccountsDistributionCard);
-const WeeklyAnalyticsPanel = lazy(loadWeeklyAnalyticsPanel);
-const ChartsPanel = lazy(loadChartsPanel);
-const ThresholdOverview = lazy(loadThresholdOverview);
-const LedgerTable = lazy(loadLedgerTable);
-const BudgetHistoryPanel = lazy(loadBudgetHistoryPanel);
 const BudgetModal = lazy(() =>
   import('./components/BudgetModal').then((m) => ({ default: m.BudgetModal })),
 );
 const ForecastModal = lazy(() =>
   import('./components/ForecastModal').then((m) => ({ default: m.ForecastModal })),
 );
+const QuickActionSheet = lazy(() =>
+  import('./components/QuickActionSheet').then((m) => ({ default: m.QuickActionSheet })),
+);
+
+const loadInsightsView = () =>
+  import('./components/InsightsView').then((m) => ({ default: m.InsightsView }));
+const loadAccountsDeckView = () =>
+  import('./components/AccountsDeckView').then((m) => ({ default: m.AccountsDeckView }));
+const loadAccountDetailView = () =>
+  import('./components/AccountDetailView').then((m) => ({ default: m.AccountDetailView }));
+const loadActivityLedgerView = () =>
+  import('./components/ActivityLedgerView').then((m) => ({ default: m.ActivityLedgerView }));
+const loadBudgetsTimelineView = () =>
+  import('./components/BudgetsTimelineView').then((m) => ({ default: m.BudgetsTimelineView }));
+const loadCalendarView = () =>
+  import('./components/CalendarView').then((m) => ({ default: m.CalendarView }));
+const loadSettingsPanel = () =>
+  import('./components/SettingsPanel').then((m) => ({ default: m.SettingsPanel }));
+
+const InsightsView = lazy(loadInsightsView);
+const AccountsDeckView = lazy(loadAccountsDeckView);
+const AccountDetailView = lazy(loadAccountDetailView);
+const ActivityLedgerView = lazy(loadActivityLedgerView);
+const BudgetsTimelineView = lazy(loadBudgetsTimelineView);
+const CalendarView = lazy(loadCalendarView);
 const SettingsPanel = lazy(loadSettingsPanel);
 
+type NavTab = 'home' | 'insights' | 'accounts' | 'activity';
+type HomeMode = 'split' | 'expanded';
+
 function preloadNavTab(tab: NavTab): void {
-  if (tab === 'analytics') {
-    void loadCashflowInsightsCard();
-    void loadAccountsDistributionCard();
-    void loadWeeklyAnalyticsPanel();
-    void loadChartsPanel();
-    void loadLedgerTable();
-    void loadBudgetHistoryPanel();
+  if (tab === 'insights') {
+    void loadInsightsView();
   } else if (tab === 'accounts') {
-    void loadThresholdOverview();
-  } else if (tab === 'settings') {
-    void loadSettingsPanel();
+    void loadAccountsDeckView();
+    void loadAccountDetailView();
+  } else if (tab === 'activity') {
+    void loadActivityLedgerView();
   }
 }
 
 function PanelSkeleton({ heightClass = 'h-56' }: { heightClass?: string }) {
   return (
-    <div
-      className={`${heightClass} w-full bg-white border border-slate-200/80 rounded-2xl animate-pulse`}
-      aria-hidden="true"
-    />
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-6">
+      <div
+        className={`${heightClass} w-full rounded-[22px] bg-[var(--ll-surface)] border border-[var(--ll-border-soft)] animate-pulse`}
+        aria-hidden="true"
+      />
+    </div>
   );
 }
-
-type NavTab = 'home' | 'analytics' | 'accounts' | 'settings';
-type HomeMode = 'split' | 'expanded';
 
 function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
 
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
-  const [seededDemo, setSeededDemo] = useState(false);
+  const [, setSeededDemo] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [budgets, setBudgets] = useState<TimeBudget[]>([]);
@@ -201,49 +179,17 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   dataErrorRef.current = dataError;
 
   const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [analyticsView, setAnalyticsView] = useState<'overview' | 'activity'>('overview');
-  const [activityView, setActivityView] = useState<'entries' | 'budgets'>('entries');
+  const [showSettings, setShowSettings] = useState(false);
+  const [showBudgets, setShowBudgets] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [selectedDetailAccountId, setSelectedDetailAccountId] = useState<string | null>(null);
   const [homeMode, setHomeMode] = useState<HomeMode>('split');
   const [selectedAccountId, setSelectedAccountId] = useState<string | 'all'>('all');
   const [seeding, setSeeding] = useState(false);
 
-  // Gently preload tab chunks on idle so every tab tap renders instantaneously.
-  useEffect(() => {
-    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    if (conn?.saveData) return;
-    const warm = () => {
-      void loadLedgerTable();
-      void loadThresholdOverview();
-      void loadSettingsPanel();
-      void loadCashflowInsightsCard();
-      void loadBudgetHistoryPanel();
-    };
-    const w = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-    if (typeof w.requestIdleCallback === 'function') {
-      const id = w.requestIdleCallback(warm, { timeout: 1500 });
-      return () => w.cancelIdleCallback?.(id);
-    }
-    const timer = window.setTimeout(warm, 900);
-    return () => window.clearTimeout(timer);
-  }, []);
+  // Modals / Sheets
+  const [quickActionOpen, setQuickActionOpen] = useState(false);
 
-  const handleNavTabSelect = (nextTab: NavTab, originEl?: HTMLElement | null) => {
-    preloadNavTab(nextTab);
-    if (nextTab === activeTab) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    stopSpring();
-    runNovaCircleReveal(originEl, () => {
-      setActiveTab(nextTab);
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-    });
-  };
-
-  // Modals / Mobile Bottom Sheets
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
 
@@ -258,16 +204,10 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
   const [adjustAccount, setAdjustAccount] = useState<Account | null>(null);
 
-  const [accountsPopupOpen, setAccountsPopupOpen] = useState(false);
-  const [accountsPopupInitialId, setAccountsPopupInitialId] = useState<string | null>(null);
-
   const [forecastOpen, setForecastOpen] = useState(false);
   const [forecastBudget, setForecastBudget] = useState<TimeBudget | null>(null);
   const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
-  const homePagerRef = useRef<HTMLDivElement | null>(null);
-  const [homePage, setHomePage] = useState<'main' | 'calendar'>('main');
-  const bottomCardRef = useRef<HTMLDivElement | null>(null);
-  const [bottomCardPage, setBottomCardPage] = useState<'budget' | 'total'>('budget');
+
   const [hideTotal, setHideTotalState] = useState<boolean>(() => getHideTotal());
   const [themeMode, setThemeModeState] = useState<ThemeMode>(() => getThemeMode());
   const [budgetBehavior, setBudgetBehavior] = useState<BudgetBehaviorSettings>(() =>
@@ -276,808 +216,62 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const [cachedSummary, setCachedSummary] = useState<CachedCoverSummary | null>(null);
   const [lastSavedToast, setLastSavedToast] = useState<LoggedEntryResult | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const page1Ref = useRef<HTMLDivElement | null>(null);
-  const homeMainRef = useRef<HTMLElement | null>(null);
-  const lastNonZeroScrollAtRef = useRef<number>(0);
-
-  // Shared-element lockstep transition refs & metrics across Cover (t=0) <-> Expanded Dashboard (t=1)
-  interface LogoMetrics {
-    x0: number;
-    y0: number;
-    w0: number;
-    h0: number;
-    coverArrowWidth: number;
-    x1: number;
-    y1: number;
-    w1: number;
-    h1: number;
-    headerArrowWidth: number;
-    scale1: number;
-    headerH: number;
-    halfH: number;
-  }
-  const coverHeaderShellRef = useRef<HTMLDivElement | null>(null);
-  const coverHeaderTintRef = useRef<HTMLDivElement | null>(null);
-  const coverArtLayerRef = useRef<HTMLDivElement | null>(null);
-  const coverTopBarRef = useRef<HTMLDivElement | null>(null);
-  const coverTopActionsRef = useRef<HTMLDivElement | null>(null);
-  const headerTopActionsRef = useRef<HTMLDivElement | null>(null);
-  const headerSpacerRef = useRef<HTMLDivElement | null>(null);
-  const coverLogoBtnRef = useRef<HTMLButtonElement | null>(null);
-  const coverLogoAnchorRef = useRef<HTMLDivElement | null>(null);
-  const coverSubtitleAnchorRef = useRef<HTMLSpanElement | null>(null);
-  const coverArrowAnchorRef = useRef<HTMLSpanElement | null>(null);
-  const headerLogoAnchorRef = useRef<HTMLButtonElement | null>(null);
-  const headerArrowAnchorRef = useRef<HTMLSpanElement | null>(null);
-  const headerExtraRef = useRef<HTMLDivElement | null>(null);
-  const morphLogoRef = useRef<HTMLDivElement | null>(null);
-  const morphArrowRef = useRef<HTMLSpanElement | null>(null);
-  const morphShaftRef = useRef<HTMLSpanElement | null>(null);
-  const morphPathRef = useRef<SVGPathElement | null>(null);
-  const morphSubtitleRef = useRef<HTMLSpanElement | null>(null);
-  const bottomCardSectionRef = useRef<HTMLElement | null>(null);
-  const homeExpandedLayerRef = useRef<HTMLDivElement | null>(null);
-
-  const logoMetricsRef = useRef<LogoMetrics | null>(null);
-  const lastMorphRef = useRef<{
-    morphTransform: string;
-    morphWidth: string;
-    arrowWidth: string;
-    shaftHeight: string;
-    strokeWidth: string;
-    subOpacity: string;
-    subTransform: string;
-    staticHidden: boolean;
-    modeState: 'split' | 'morph' | 'expanded' | '';
-  }>({
-    morphTransform: '',
-    morphWidth: '',
-    arrowWidth: '',
-    shaftHeight: '',
-    strokeWidth: '',
-    subOpacity: '',
-    subTransform: '',
-    staticHidden: false,
-    modeState: '',
-  });
-
-  const springPosRef = useRef<number>(0);
-  const springVelRef = useRef<number>(0);
-  const springTargetRef = useRef<number>(0);
-  const springRafRef = useRef<number | null>(null);
-  const isDraggingVerticalRef = useRef<boolean>(false);
-  const wasShowingViewportRef = useRef<boolean>(false);
 
   const anyModalOpen =
+    quickActionOpen ||
     accountModalOpen ||
     budgetModalOpen ||
     logModalOpen ||
     adjustAccount !== null ||
-    accountsPopupOpen ||
     forecastOpen ||
     selectedCalendarDate !== null;
 
-  const getViewportHeight = () => {
-    const h = page1Ref.current?.clientHeight;
-    return h && h > 100 ? h : window.innerHeight;
-  };
-
-  const rubberBand = (offset: number, range: number) => {
-    if (offset === 0 || range <= 0) return 0;
-    const abs = Math.abs(offset);
-    const damped = (abs * range) / (abs + range);
-    return offset < 0 ? -damped : damped;
-  };
-
-  const measureLogoPositions = (): LogoMetrics | null => {
-    const pageEl = page1Ref.current;
-    const coverEl = coverLogoAnchorRef.current;
-    const headerEl = headerLogoAnchorRef.current;
-    if (!pageEl || !coverEl || !headerEl) return null;
-
-    const pageRect = pageEl.getBoundingClientRect();
-    if (pageRect.height === 0 || pageRect.width === 0) return null;
-
-    const h = pageRect.height;
-    const halfH = h * 0.5;
-    const spacerRect = headerSpacerRef.current?.getBoundingClientRect();
-    const headerH = spacerRect && spacerRect.height > 20 ? spacerRect.height : 48;
-
-    // Undo current shift on coverHeaderShellRef so cover logo rect is always measured at t=0.
-    const posPx = springPosRef.current;
-    const rawT = Math.max(0, Math.min(1, -posPx / h));
-    const smoothT = rawT * rawT * (3 - 2 * rawT);
-    const curShift = posPx > 0 ? posPx : -(halfH - headerH) * smoothT;
-
-    const coverRect = coverEl.getBoundingClientRect();
-    const headerRect = headerEl.getBoundingClientRect();
-    if (coverRect.height === 0 || headerRect.height === 0) return null;
-
-    const coverArrowRect = coverArrowAnchorRef.current?.getBoundingClientRect();
-    const headerArrowRect = headerArrowAnchorRef.current?.getBoundingClientRect();
-
-    const x0 = coverRect.left - pageRect.left;
-    const y0 = coverRect.top - pageRect.top - curShift;
-    const w0 = coverRect.width;
-    const h0 = coverRect.height;
-    const coverArrowWidth = coverArrowRect ? coverArrowRect.width : 0;
-
-    const x1 = headerRect.left - pageRect.left;
-    const y1 = headerRect.top - pageRect.top;
-    const w1 = headerRect.width;
-    const h1 = headerRect.height;
-    const headerArrowWidth = headerArrowRect ? headerArrowRect.width : 0;
-
-    const scale1 = h0 > 0 ? h1 / h0 : 0.25;
-
-    const metrics: LogoMetrics = {
-      x0,
-      y0,
-      w0,
-      h0,
-      coverArrowWidth,
-      x1,
-      y1,
-      w1,
-      h1,
-      headerArrowWidth,
-      scale1,
-      headerH,
-      halfH,
-    };
-
-    logoMetricsRef.current = metrics;
-    lastMorphRef.current.morphTransform = '';
-
-    if (morphLogoRef.current && w0 > 0) {
-      const nextW = `${w0.toFixed(1)}px`;
-      if (lastMorphRef.current.morphWidth !== nextW) {
-        lastMorphRef.current.morphWidth = nextW;
-        morphLogoRef.current.style.width = nextW;
-      }
-    }
-
-    return metrics;
-  };
-
-  const updateMorphLogo = (posPx: number) => {
-    const morphEl = morphLogoRef.current;
-    if (!morphEl) return;
-
-    let metrics = logoMetricsRef.current;
-    if (!metrics) {
-      metrics = measureLogoPositions();
-      if (!metrics) return;
-    }
-
-    const h = getViewportHeight();
-    if (h <= 0) return;
-
-    // ONE unified curve p drives every element in lockstep (zero staggered drifting parts)
-    const rawT = Math.max(0, Math.min(1, -posPx / h));
-    const p = rawT * rawT * (3 - 2 * rawT);
-    const isExpandedRest = rawT >= 0.999;
-    const isSplitRest = rawT <= 0.001 && posPx <= 0.5;
-    const isPullingDown = posPx > 0;
-
-    const cache = lastMorphRef.current;
-    const { headerH, halfH } = metrics;
-    const travel = Math.max(0, halfH - headerH);
-
-    // 1. Orange Cover Shell & Notification Bar Skirt:
-    //    - Pulling down (posPx > 0): ENTIRE cover moves down as ONE piece with lower card; top skirt keeps status bar 100% orange.
-    //    - Expanding (t: 0 -> 1): bottom edge glides smoothly from 50% -> headerH.
-    const sheetShift = isPullingDown ? posPx : -travel * p;
-    const shellEl = coverHeaderShellRef.current;
-    if (shellEl) {
-      shellEl.style.transform =
-        Math.abs(sheetShift) < 0.05 ? 'none' : `translate3d(0, ${sheetShift.toFixed(1)}px, 0)`;
-    }
-    if (coverTopBarRef.current) {
-      coverTopBarRef.current.style.transform =
-        Math.abs(sheetShift) < 0.05 ? 'none' : `translate3d(0, ${(-sheetShift).toFixed(1)}px, 0)`;
-    }
-    if (coverArtLayerRef.current) {
-      coverArtLayerRef.current.style.opacity = isPullingDown ? '1' : (1 - p).toFixed(3);
-    }
-    if (coverHeaderTintRef.current) {
-      coverHeaderTintRef.current.style.opacity = isPullingDown ? '1' : (1 - p).toFixed(3);
-    }
-    const intendedExpanded = isDraggingVerticalRef.current
-      ? !isPullingDown && p >= 0.5
-      : springTargetRef.current < 0;
-
-    if (coverTopActionsRef.current) {
-      const op = isPullingDown ? 1 : Math.max(0, 1 - p * 1.6);
-      coverTopActionsRef.current.style.opacity = op.toFixed(3);
-      coverTopActionsRef.current.style.pointerEvents = intendedExpanded ? 'none' : 'auto';
-    }
-    if (headerTopActionsRef.current) {
-      const op = isPullingDown ? 0 : Math.max(0, Math.min(1, (p - 0.25) / 0.75));
-      headerTopActionsRef.current.style.opacity = op.toFixed(3);
-      headerTopActionsRef.current.style.pointerEvents = intendedExpanded ? 'auto' : 'none';
-    }
-    if (coverLogoBtnRef.current) {
-      coverLogoBtnRef.current.style.pointerEvents = intendedExpanded ? 'none' : 'auto';
-    }
-
-    // 2. Shared LEDGERLINE Logo — strictly lockstep with sheetShift & p
-    let curX: number;
-    let curY: number;
-    let curScale: number;
-
-    if (isPullingDown) {
-      curX = metrics.x0;
-      curY = metrics.y0 + posPx;
-      curScale = 1;
-    } else if (posPx < -h) {
-      curX = metrics.x1;
-      curY = metrics.y1;
-      curScale = metrics.scale1;
-    } else {
-      curX = metrics.x0 + (metrics.x1 - metrics.x0) * p;
-      curY = metrics.y0 + (metrics.y1 - metrics.y0) * p;
-      curScale = 1 + (metrics.scale1 - 1) * p;
-    }
-
-    const nextTransform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, 0) scale(${curScale.toFixed(4)})`;
-    if (cache.morphTransform !== nextTransform) {
-      cache.morphTransform = nextTransform;
-      morphEl.style.transform = nextTransform;
-    }
-
-    if (!cache.staticHidden) {
-      cache.staticHidden = true;
-      morphEl.style.opacity = '1';
-      if (coverLogoAnchorRef.current) {
-        coverLogoAnchorRef.current.style.opacity = '0';
-      }
-      if (coverSubtitleAnchorRef.current) {
-        coverSubtitleAnchorRef.current.style.opacity = '0';
-      }
-    }
-
-    if (metrics.scale1 > 0 && metrics.w1 > 0 && metrics.w0 > 0) {
-      const targetUnscaledLogoW = metrics.w1 / metrics.scale1;
-      const curLogoW = metrics.w0 + (targetUnscaledLogoW - metrics.w0) * p;
-      const nextWidth = `${curLogoW.toFixed(1)}px`;
-      if (cache.morphWidth !== nextWidth) {
-        cache.morphWidth = nextWidth;
-        morphEl.style.width = nextWidth;
-      }
-    }
-
-    if (morphArrowRef.current && metrics.coverArrowWidth > 0 && metrics.headerArrowWidth > 0) {
-      const targetUnscaledArrowW = metrics.headerArrowWidth / metrics.scale1;
-      const curArrowW =
-        metrics.coverArrowWidth + (targetUnscaledArrowW - metrics.coverArrowWidth) * p;
-      const nextArrowW = `${curArrowW.toFixed(1)}px`;
-      if (cache.arrowWidth !== nextArrowW) {
-        cache.arrowWidth = nextArrowW;
-        morphArrowRef.current.style.width = nextArrowW;
-      }
-    }
-
-    if (morphShaftRef.current) {
-      const targetUnscaledShaftH = 1.85 / metrics.scale1;
-      const curShaftH = 3.25 + (targetUnscaledShaftH - 3.25) * p;
-      const nextShaftH = `${curShaftH.toFixed(2)}px`;
-      if (cache.shaftHeight !== nextShaftH) {
-        cache.shaftHeight = nextShaftH;
-        morphShaftRef.current.style.height = nextShaftH;
-      }
-    }
-    if (morphPathRef.current) {
-      const curStroke = 3.25 + (1.85 - 3.25) * p;
-      const nextStroke = curStroke.toFixed(2);
-      if (cache.strokeWidth !== nextStroke) {
-        cache.strokeWidth = nextStroke;
-        morphPathRef.current.setAttribute('stroke-width', nextStroke);
-      }
-    }
-
-    if (morphSubtitleRef.current) {
-      const subOpacity = isPullingDown ? '1' : Math.max(0, 1 - p * 2.2).toFixed(3);
-      const subTransform = `translate3d(0, ${(p * -6).toFixed(1)}px, 0)`;
-      if (cache.subOpacity !== subOpacity) {
-        cache.subOpacity = subOpacity;
-        morphSubtitleRef.current.style.opacity = subOpacity;
-      }
-      if (cache.subTransform !== subTransform) {
-        cache.subTransform = subTransform;
-        morphSubtitleRef.current.style.transform = subTransform;
-      }
-    }
-
-    // 3. Lower Content Sheet & Expanded Layer — immediately interactive toward target state (zero click lockout mid-transition)
-    const bottomCardSection = bottomCardSectionRef.current;
-    if (bottomCardSection) {
-      bottomCardSection.style.transform =
-        Math.abs(sheetShift) < 0.05 ? 'none' : `translate3d(0, ${sheetShift.toFixed(1)}px, 0)`;
-      bottomCardSection.style.opacity = isPullingDown ? '1' : (1 - p).toFixed(3);
-      bottomCardSection.style.pointerEvents = intendedExpanded ? 'none' : 'auto';
-    }
-
-    const homeLayer = homeExpandedLayerRef.current;
-    if (homeLayer) {
-      const homeShift = isPullingDown ? travel + posPx : travel * (1 - p);
-      homeLayer.style.transform =
-        isExpandedRest && Math.abs(homeShift) < 0.05
-          ? 'none'
-          : `translate3d(0, ${homeShift.toFixed(1)}px, 0)`;
-      homeLayer.style.opacity = isPullingDown ? '0' : p.toFixed(3);
-      homeLayer.style.pointerEvents = intendedExpanded ? 'auto' : 'none';
-    }
-  };
-
-  const paintTrack = (posPx: number, _velPx: number) => {
-    updateMorphLogo(posPx);
-  };
-
-  const stopSpring = () => {
-    if (springRafRef.current !== null) {
-      window.cancelAnimationFrame(springRafRef.current);
-      springRafRef.current = null;
-    }
-  };
-
-  const launchSpring = (targetPx: number) => {
-    springTargetRef.current = targetPx;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      stopSpring();
-      springPosRef.current = targetPx;
-      springVelRef.current = 0;
-      paintTrack(targetPx, 0);
-      return;
-    }
-    if (springRafRef.current !== null) return;
-
-    // Snappy critically damped spring — settles cleanly without lingering tail
-    const STIFFNESS = 620;
-    const DAMPING = 49;
-    let lastTime = performance.now();
-
-    const tick = (now: number) => {
-      if (isDraggingVerticalRef.current) {
-        springRafRef.current = null;
-        return;
-      }
-
-      const rawDt = Math.min(0.032, Math.max(0.001, (now - lastTime) / 1000));
-      lastTime = now;
-
-      // Two semi-implicit Euler sub-steps keep spring physics identical across 60Hz/120Hz displays
-      const subDt = rawDt / 2;
-      let pos = springPosRef.current;
-      let vel = springVelRef.current;
-      const target = springTargetRef.current;
-
-      for (let i = 0; i < 2; i += 1) {
-        const accel = -STIFFNESS * (pos - target) - DAMPING * vel;
-        vel += accel * subDt;
-        pos += vel * subDt;
-      }
-
-      springPosRef.current = pos;
-      springVelRef.current = vel;
-      paintTrack(pos, vel);
-
-      if (Math.abs(pos - target) < 1 && Math.abs(vel) < 14) {
-        springPosRef.current = target;
-        springVelRef.current = 0;
-        paintTrack(target, 0);
-        springRafRef.current = null;
-        return;
-      }
-
-      springRafRef.current = window.requestAnimationFrame(tick);
-    };
-
-    springRafRef.current = window.requestAnimationFrame(tick);
-  };
-
+  // Gently preload tab chunks on idle so every tab tap renders immediately.
   useEffect(() => {
-    return () => stopSpring();
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
+    const warm = () => {
+      void loadInsightsView();
+      void loadAccountsDeckView();
+      void loadAccountDetailView();
+      void loadActivityLedgerView();
+      void loadBudgetsTimelineView();
+      void loadCalendarView();
+      void loadSettingsPanel();
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(warm, { timeout: 1400 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warm, 800);
+    return () => window.clearTimeout(timer);
   }, []);
 
-  const isHomeViewportVisible = activeTab === 'home' && (!dataLoading || cachedSummary !== null);
-
-  useLayoutEffect(() => {
-    const meta = document.querySelector('meta[name="theme-color"]');
-    let themeRafId: number | null = null;
-    if (meta) {
-      // Nudge theme-color so iOS Safari re-evaluates its top bar tint when a fixed header mounts/unmounts across tabs
-      meta.setAttribute('content', '#FF5400');
-      themeRafId = window.requestAnimationFrame(() => {
-        meta.setAttribute('content', '#FF5500');
-      });
+  const handleNavTabSelect = (nextTab: NavTab) => {
+    preloadNavTab(nextTab);
+    const leavingSubView =
+      showSettings ||
+      showBudgets ||
+      showCalendar ||
+      (nextTab === 'accounts' && selectedDetailAccountId !== null);
+    setShowSettings(false);
+    setShowBudgets(false);
+    setShowCalendar(false);
+    if (nextTab === 'accounts') {
+      setSelectedDetailAccountId(null);
     }
-
-    if (!isHomeViewportVisible) {
-      wasShowingViewportRef.current = false;
-      logoMetricsRef.current = null;
-      lastMorphRef.current.staticHidden = false;
-      lastMorphRef.current.morphTransform = '';
-      lastMorphRef.current.modeState = '';
-      stopSpring();
-      return () => {
-        if (themeRafId !== null) window.cancelAnimationFrame(themeRafId);
-      };
+    if (nextTab === activeTab && !leavingSubView) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
     }
-
-    if (window.scrollY !== 0 || document.documentElement.scrollTop !== 0 || document.body.scrollTop !== 0) {
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-      document.documentElement.scrollTop = 0;
-      document.body.scrollTop = 0;
-    }
-    measureLogoPositions();
-
-    const h = getViewportHeight();
-    const target = homeMode === 'expanded' ? -h : 0;
-
-    if (!wasShowingViewportRef.current) {
-      wasShowingViewportRef.current = true;
-      stopSpring();
-      springPosRef.current = target;
-      springVelRef.current = 0;
-      paintTrack(target, 0);
-    } else {
-      launchSpring(target);
-    }
-
-    const rafId = window.requestAnimationFrame(() => {
-      if (springRafRef.current !== null || isDraggingVerticalRef.current) return;
-      measureLogoPositions();
-      paintTrack(springPosRef.current, 0);
-    });
-
-    const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
-    let disposed = false;
-    if (fonts?.ready) {
-      void fonts.ready.then(() => {
-        if (disposed || springRafRef.current !== null || isDraggingVerticalRef.current) return;
-        measureLogoPositions();
-        paintTrack(springPosRef.current, 0);
-      });
-    }
-
-    if (homeMode === 'expanded') {
-      if (homeMainRef.current) {
-        homeMainRef.current.scrollTop = 0;
-      }
-      return () => {
-        disposed = true;
-        if (themeRafId !== null) window.cancelAnimationFrame(themeRafId);
-        window.cancelAnimationFrame(rafId);
-      };
-    }
-
-    const timer = window.setTimeout(() => {
-      if (homeMainRef.current) {
-        homeMainRef.current.scrollTop = 0;
-      }
-    }, 180);
-    return () => {
-      disposed = true;
-      if (themeRafId !== null) window.cancelAnimationFrame(themeRafId);
-      window.clearTimeout(timer);
-      window.cancelAnimationFrame(rafId);
-    };
-  }, [homeMode, isHomeViewportVisible, accounts.length, bottomCardPage]);
-
-  useEffect(() => {
-    if (!isHomeViewportVisible || !page1Ref.current) return;
-    const observer = new ResizeObserver(() => {
-      measureLogoPositions();
-      if (isDraggingVerticalRef.current || springRafRef.current !== null) return;
-      const h = getViewportHeight();
-      const target = homeMode === 'expanded' ? -h : 0;
-      springPosRef.current = target;
-      springTargetRef.current = target;
-      paintTrack(target, 0);
-    });
-    observer.observe(page1Ref.current);
-    return () => observer.disconnect();
-  }, [isHomeViewportVisible, homeMode]);
-
-  useEffect(() => {
-    const isHomeMainActive =
-      isHomeViewportVisible && homePage === 'main' && !anyModalOpen;
-
-    if (!isHomeMainActive) return;
-
-    let touchStartX = 0;
-    let touchStartY = 0;
-    let lastTouchY = 0;
-    let lastTouchTime = 0;
-    let instantVy = 0;
-    let dragStartPos = 0;
-    let touchAxis: 'horizontal' | 'vertical' | null = null;
-    let eligibleForVerticalDrag = false;
-
-    let wheelIdleTimer: number | null = null;
-    let wheelGestureActive = false;
-    let lastWheelTime = 0;
-    let wheelVel = 0;
-
-    const resetTouch = () => {
-      touchAxis = null;
-      eligibleForVerticalDrag = false;
-      isDraggingVerticalRef.current = false;
-    };
-
-    const triggerSwitch = (nextMode: HomeMode, initialVelPxPerSec = 0) => {
-      const h = getViewportHeight();
-      const target = nextMode === 'expanded' ? -h : 0;
-      if (initialVelPxPerSec !== 0) {
-        springVelRef.current = initialVelPxPerSec;
-      }
-      if (nextMode === 'expanded' && homeMainRef.current) {
-        homeMainRef.current.scrollTop = 0;
-      }
-      launchSpring(target);
-      setHomeMode(nextMode);
-    };
-
-    const settleFromPosition = (velPxPerSec: number, isWheel: boolean) => {
-      const h = getViewportHeight();
-      const pos = springPosRef.current;
-      const clampedVel = Math.max(-3200, Math.min(3200, velPxPerSec));
-      springVelRef.current = clampedVel;
-
-      const minDist = isWheel ? 28 : h * 0.22;
-      const flickDist = isWheel ? 14 : 18;
-      const flickVel = isWheel ? 220 : 260;
-
-      if (homeMode === 'split') {
-        if (pos <= -minDist || (pos <= -flickDist && clampedVel <= -flickVel)) {
-          triggerSwitch('expanded', clampedVel);
-        } else {
-          launchSpring(0);
-        }
-      } else {
-        if (pos >= -h + minDist || (pos >= -h + flickDist && clampedVel >= flickVel)) {
-          triggerSwitch('split', clampedVel);
-        } else {
-          launchSpring(-h);
-        }
-      }
-    };
-
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('[role="dialog"], nav')) return;
-
-      if (wheelIdleTimer !== null) {
-        window.clearTimeout(wheelIdleTimer);
-        wheelIdleTimer = null;
-      }
-      wheelGestureActive = false;
-
-      touchStartX = e.touches[0].clientX;
-      touchStartY = e.touches[0].clientY;
-      lastTouchY = touchStartY;
-      lastTouchTime = performance.now();
-      instantVy = 0;
-      touchAxis = null;
-
-      if (homeMode === 'split') {
-        eligibleForVerticalDrag = true;
-      } else {
-        const mainEl = homeMainRef.current;
-        eligibleForVerticalDrag = !mainEl || mainEl.scrollTop <= 2;
-      }
-
-      if (eligibleForVerticalDrag) {
-        stopSpring();
-        measureLogoPositions();
-        springVelRef.current = 0;
-        dragStartPos = springPosRef.current;
-      }
-    };
-
-    const onTouchMove = (e: TouchEvent) => {
-      if (!eligibleForVerticalDrag || e.touches.length !== 1) return;
-      const now = performance.now();
-      const clientX = e.touches[0].clientX;
-      const clientY = e.touches[0].clientY;
-      const dx = clientX - touchStartX;
-      const dy = clientY - touchStartY;
-
-      if (!touchAxis) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
-        touchAxis = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
-      }
-
-      if (touchAxis !== 'vertical') return;
-
-      const dt = Math.max(4, now - lastTouchTime);
-      const sampleVy = ((clientY - lastTouchY) / dt) * 1000;
-      instantVy = instantVy * 0.45 + sampleVy * 0.55;
-      lastTouchY = clientY;
-      lastTouchTime = now;
-
-      const h = getViewportHeight();
-
-      if (homeMode === 'expanded') {
-        const mainEl = homeMainRef.current;
-        if (mainEl && mainEl.scrollTop > 2 && !isDraggingVerticalRef.current) {
-          resetTouch();
-          return;
-        }
-        if (dy < 0 && !isDraggingVerticalRef.current && springPosRef.current <= -h + 1) {
-          eligibleForVerticalDrag = false;
-          return;
-        }
-      }
-
-      if (e.cancelable) e.preventDefault();
-      isDraggingVerticalRef.current = true;
-
-      const rawPos = dragStartPos + dy;
-      let nextPos = rawPos;
-      if (rawPos > 0) {
-        nextPos = rubberBand(rawPos, h * 0.36);
-      } else if (rawPos < -h) {
-        nextPos = -h + rubberBand(rawPos + h, h * 0.36);
-      }
-
-      springPosRef.current = nextPos;
-      paintTrack(nextPos, 0);
-    };
-
-    const onTouchEnd = () => {
-      if (!eligibleForVerticalDrag || touchAxis !== 'vertical' || !isDraggingVerticalRef.current) {
-        resetTouch();
-        return;
-      }
-
-      isDraggingVerticalRef.current = false;
-      settleFromPosition(instantVy, false);
-      resetTouch();
-    };
-
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey) return;
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('[role="dialog"], nav')) return;
-
-      const now = Date.now();
-      const h = getViewportHeight();
-      const mainEl = homeMainRef.current;
-      const atTop = !mainEl || mainEl.scrollTop <= 1;
-
-      if (homeMode === 'expanded' && !wheelGestureActive) {
-        if (!atTop || e.deltaY >= 0 || now - lastNonZeroScrollAtRef.current <= 140) {
-          return;
-        }
-      }
-
-      if (e.deltaY === 0) return;
-
-      e.preventDefault();
-      stopSpring();
-      if (!wheelGestureActive) {
-        measureLogoPositions();
-      }
-      wheelGestureActive = true;
-      isDraggingVerticalRef.current = true;
-
-      const perfNow = performance.now();
-      const dt = Math.max(8, perfNow - lastWheelTime);
-      const sampleVy = (-e.deltaY / dt) * 1000;
-      wheelVel = lastWheelTime > 0 ? wheelVel * 0.45 + sampleVy * 0.55 : sampleVy;
-      lastWheelTime = perfNow;
-
-      const rawNext = springPosRef.current - e.deltaY;
-      let nextPos = rawNext;
-      if (rawNext > 0) {
-        nextPos = rubberBand(rawNext, h * 0.32);
-      } else if (rawNext < -h) {
-        nextPos = -h + rubberBand(rawNext + h, h * 0.32);
-      }
-
-      springPosRef.current = nextPos;
-      paintTrack(nextPos, 0);
-
-      if (wheelIdleTimer !== null) window.clearTimeout(wheelIdleTimer);
-      wheelIdleTimer = window.setTimeout(() => {
-        wheelIdleTimer = null;
-        wheelGestureActive = false;
-        isDraggingVerticalRef.current = false;
-        lastWheelTime = 0;
-        settleFromPosition(wheelVel, true);
-        wheelVel = 0;
-      }, 48);
-    };
-
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: false });
-    window.addEventListener('touchend', onTouchEnd, { passive: true });
-    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
-    window.addEventListener('wheel', onWheel, { passive: false });
-
-    return () => {
-      if (wheelIdleTimer !== null) window.clearTimeout(wheelIdleTimer);
-      isDraggingVerticalRef.current = false;
-      window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchend', onTouchEnd);
-      window.removeEventListener('touchcancel', onTouchEnd);
-      window.removeEventListener('wheel', onWheel);
-    };
-  }, [isHomeViewportVisible, homeMode, homePage, anyModalOpen]);
-
-  // iOS-style horizontal swipe navigation across non-Home tabs (instant, interruptible, respects inner scrollers & AccountDetail back-swipe)
-  useEffect(() => {
-    if (activeTab === 'home' || anyModalOpen || dataLoading) return;
-
-    let startX = 0;
-    let startY = 0;
-    let startTime = 0;
-    let tracking = false;
-
-    const isInsideScrollableX = (node: HTMLElement | null): boolean => {
-      let cur = node;
-      while (cur && cur !== document.body) {
-        if (cur.dataset.noPager === 'true') return true;
-        if (cur.scrollWidth > cur.clientWidth + 4) {
-          const style = window.getComputedStyle(cur);
-          if (style.overflowX === 'auto' || style.overflowX === 'scroll') return true;
-        }
-        cur = cur.parentElement;
-      }
-      return false;
-    };
-
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('input, textarea, select, [role="dialog"], nav')) return;
-      if (isInsideScrollableX(target)) return;
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
-      startTime = performance.now();
-      tracking = true;
-    };
-
-    const onTouchEnd = (e: TouchEvent) => {
-      if (!tracking) return;
-      tracking = false;
-      const t = e.changedTouches[0];
-      if (!t) return;
-      const dx = t.clientX - startX;
-      const dy = t.clientY - startY;
-      const elapsed = performance.now() - startTime;
-      if (elapsed > 650 || Math.abs(dx) < 58 || Math.abs(dx) < Math.abs(dy) * 1.45) return;
-
-      const order: NavTab[] = ['home', 'analytics', 'accounts', 'settings'];
-      const curIdx = order.indexOf(activeTab);
-      if (curIdx < 0) return;
-
-      const nextIdx = dx > 0 ? curIdx - 1 : curIdx + 1;
-      if (nextIdx < 0 || nextIdx >= order.length) return;
-      const nextTab = order[nextIdx];
-      preloadNavTab(nextTab);
-      setActiveTab(nextTab);
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-    };
-
-    const onTouchCancel = () => {
-      tracking = false;
-    };
-
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchend', onTouchEnd, { passive: true });
-    window.addEventListener('touchcancel', onTouchCancel, { passive: true });
-    return () => {
-      window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchend', onTouchEnd);
-      window.removeEventListener('touchcancel', onTouchCancel);
-    };
-  }, [activeTab, anyModalOpen, dataLoading]);
+    triggerHaptic(6);
+    setActiveTab(nextTab);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
 
   useEffect(() => {
     return () => {
@@ -1086,40 +280,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       }
     };
   }, []);
-
-  const goToHomePage = (page: 'main' | 'calendar') => {
-    const el = homePagerRef.current;
-    setHomePage(page);
-    if (!el) return;
-    el.scrollTo({
-      left: page === 'calendar' ? el.clientWidth : 0,
-      behavior: 'smooth',
-    });
-  };
-
-  const syncHomePager = () => {
-    const el = homePagerRef.current;
-    if (!el || el.clientWidth === 0) return;
-    const next: 'main' | 'calendar' = el.scrollLeft > el.clientWidth * 0.45 ? 'calendar' : 'main';
-    setHomePage((prev) => (prev === next ? prev : next));
-  };
-
-  const goToBottomCard = (page: 'budget' | 'total') => {
-    const el = bottomCardRef.current;
-    setBottomCardPage(page);
-    if (!el) return;
-    el.scrollTo({
-      left: page === 'total' ? el.clientWidth : 0,
-      behavior: 'smooth',
-    });
-  };
-
-  const syncBottomCard = () => {
-    const el = bottomCardRef.current;
-    if (!el || el.clientWidth === 0) return;
-    const next: 'budget' | 'total' = el.scrollLeft > el.clientWidth * 0.45 ? 'total' : 'budget';
-    setBottomCardPage((prev) => (prev === next ? prev : next));
-  };
 
   const toggleHideTotal = () => {
     setHideTotalState((prev) => {
@@ -1160,12 +320,11 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     return unsub;
   }, []);
 
-  // Preload LogEntryModal on idle so tapping "+ Log" opens instantaneously.
   useEffect(() => {
     if (!user) return;
     const timer = window.setTimeout(() => {
       void import('./components/LogEntryModal');
-    }, 1200);
+    }, 1000);
     return () => window.clearTimeout(timer);
   }, [user]);
 
@@ -1189,7 +348,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       }
       const hiddenForMs = hiddenAtRef.current ? Date.now() - hiddenAtRef.current : 0;
       hiddenAtRef.current = null;
-      // Re-attach live listeners if backgrounded >= 45s (prevents iOS Safari/PWA silent socket stalls)
       if (hiddenForMs >= 45_000 || dataErrorRef.current !== null) {
         triggerResync(true);
       } else {
@@ -1197,14 +355,9 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       }
     };
 
-    const onOnline = () => {
-      triggerResync(true);
-    };
-
+    const onOnline = () => triggerResync(true);
     const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted) {
-        triggerResync(true);
-      }
+      if (e.persisted) triggerResync(true);
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -1341,11 +494,8 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     const map = new Map<string, LedgerEntry[]>();
     for (const e of entries) {
       const bucket = map.get(e.accountId);
-      if (bucket) {
-        bucket.push(e);
-      } else {
-        map.set(e.accountId, [e]);
-      }
+      if (bucket) bucket.push(e);
+      else map.set(e.accountId, [e]);
     }
     return map;
   }, [entries]);
@@ -1492,9 +642,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
   const handleCurrencyChange = async (next: CurrencyCode) => {
     setCurrency(next);
-    if (uid) {
-      await updateUserCurrency(uid, next);
-    }
+    if (uid) await updateUserCurrency(uid, next);
   };
 
   const handleCreateAccount = async (input: CreateAccountInput) => {
@@ -1519,9 +667,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
   const showSavedToast = (saved: LoggedEntryResult) => {
     setLastSavedToast(saved);
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
       setLastSavedToast(null);
     }, 5000);
@@ -1530,9 +676,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const handleLogEntry = async (input: LogEntryInput) => {
     if (!uid) return;
     const targetAccount = accounts.find((a) => a.id === input.accountId);
-    if (!targetAccount) {
-      throw new Error('Selected account no longer exists.');
-    }
+    if (!targetAccount) throw new Error('Selected account no longer exists.');
 
     const { result, commit } = queueLogEntry(uid, input, {
       currentBalance: targetAccount.currentBalance,
@@ -1554,7 +698,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       createdAt: null as unknown as LedgerEntry['createdAt'],
     };
 
-    // Instant local UI update before server acknowledgment
     setAccounts((prev) =>
       prev.map((a) =>
         a.id === input.accountId ? { ...a, currentBalance: result.resultingBalance } : a,
@@ -1574,7 +717,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     });
     showSavedToast(result);
 
-    // Sync to server in the background; surface error and resync to authoritative state if rejected
     void commit.catch((err) => {
       setEntries((prev) => prev.filter((e) => e.id !== result.id));
       setLastSavedToast((prev) => (prev?.id === result.id ? null : prev));
@@ -1587,9 +729,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     if (!uid) return;
     const fromAccount = accounts.find((a) => a.id === input.fromAccountId);
     const toAccount = accounts.find((a) => a.id === input.toAccountId);
-    if (!fromAccount || !toAccount) {
-      throw new Error('Selected accounts no longer exist.');
-    }
+    if (!fromAccount || !toAccount) throw new Error('Selected accounts no longer exist.');
 
     const { outEntry, inEntry, commit } = queueTransfer(uid, input, fromAccount, toAccount);
     const outOptimistic: LedgerEntry = {
@@ -1605,12 +745,8 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
     setAccounts((prev) =>
       prev.map((a) => {
-        if (a.id === fromAccount.id) {
-          return { ...a, currentBalance: outEntry.resultingBalance };
-        }
-        if (a.id === toAccount.id) {
-          return { ...a, currentBalance: inEntry.resultingBalance };
-        }
+        if (a.id === fromAccount.id) return { ...a, currentBalance: outEntry.resultingBalance };
+        if (a.id === toAccount.id) return { ...a, currentBalance: inEntry.resultingBalance };
         return a;
       }),
     );
@@ -1646,9 +782,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     if (!uid || !lastSavedToast) return;
     const target = lastSavedToast;
     setLastSavedToast(null);
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     const existing = entries.find((e) => e.id === target.id);
     const entryToDelete: LedgerEntry = existing ?? {
       ...target,
@@ -1657,7 +791,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     };
     const accountExistsInCache = accounts.some((a) => a.id === entryToDelete.accountId);
 
-    // Instant local revert
     setEntries((prev) => prev.filter((e) => e.id !== entryToDelete.id));
     if (accountExistsInCache) {
       setAccounts((prev) =>
@@ -1682,9 +815,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const handleDirectBalance = async (input: SetBalanceDirectInput) => {
     if (!uid) return;
     const targetAccount = accounts.find((a) => a.id === input.accountId);
-    if (!targetAccount) {
-      throw new Error('Account no longer exists.');
-    }
+    if (!targetAccount) throw new Error('Account no longer exists.');
     const queued = queueAccountBalanceDirect(uid, input, {
       currentBalance: targetAccount.currentBalance,
       includeInTotal: targetAccount.includeInTotal,
@@ -1755,9 +886,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const handleEditEntry = async (oldEntry: LedgerEntry, input: EditEntryInput) => {
     if (!uid) return;
     const targetAccount = accounts.find((a) => a.id === input.accountId);
-    if (!targetAccount) {
-      throw new Error('Selected account no longer exists.');
-    }
+    if (!targetAccount) throw new Error('Selected account no longer exists.');
     const oldAccountExists = accounts.some((a) => a.id === oldEntry.accountId);
     const sameAccount = input.accountId === oldEntry.accountId;
 
@@ -1770,22 +899,13 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     setAccounts((prev) =>
       prev.map((a) => {
         if (sameAccount && a.id === input.accountId) {
-          return {
-            ...a,
-            currentBalance: roundMoney(a.currentBalance + result.oldAccountDelta),
-          };
+          return { ...a, currentBalance: roundMoney(a.currentBalance + result.oldAccountDelta) };
         }
         if (!sameAccount && a.id === oldEntry.accountId) {
-          return {
-            ...a,
-            currentBalance: roundMoney(a.currentBalance + result.oldAccountDelta),
-          };
+          return { ...a, currentBalance: roundMoney(a.currentBalance + result.oldAccountDelta) };
         }
         if (!sameAccount && a.id === input.accountId) {
-          return {
-            ...a,
-            currentBalance: roundMoney(a.currentBalance + result.newAccountDelta),
-          };
+          return { ...a, currentBalance: roundMoney(a.currentBalance + result.newAccountDelta) };
         }
         return a;
       }),
@@ -1880,10 +1000,9 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     let nextStart = addDaysIso(budget.endDate, 1);
     let nextEnd = addDaysIso(nextStart, spanDays - 1);
 
-    // If the budget spans roughly a calendar month (27–32 days), align to the next full month
     if (spanDays >= 27 && spanDays <= 32) {
       const [y, m] = budget.startDate.split('-').map(Number);
-      const startDt = new Date(y, (m || 1), 1);
+      const startDt = new Date(y, m || 1, 1);
       const endDt = new Date(startDt.getFullYear(), startDt.getMonth() + 1, 0);
       nextStart = `${startDt.getFullYear()}-${String(startDt.getMonth() + 1).padStart(2, '0')}-01`;
       nextEnd = `${endDt.getFullYear()}-${String(endDt.getMonth() + 1).padStart(2, '0')}-${String(endDt.getDate()).padStart(2, '0')}`;
@@ -1905,35 +1024,54 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     setForecastOpen(true);
   };
 
-  const openLogPurchase = (accountId?: string, dateIso?: string | null) => {
-    setEditingEntry(null);
-    setLogDefaultKind('purchase');
-    const budgetScopedAcc =
-      activeBudget &&
-      activeBudget.accountId !== 'all' &&
-      accounts.some((a) => a.id === activeBudget.accountId)
-        ? activeBudget.accountId
-        : null;
-    setLogDefaultAccountId(
-      accountId ??
-        (selectedAccountId !== 'all'
-          ? selectedAccountId
-          : budgetScopedAcc ?? accounts[0]?.id ?? null),
-    );
-    setLogDefaultDate(dateIso ?? null);
-    setLogModalOpen(true);
-  };
+  const openLogWithKind = useCallback(
+    (
+      kind: 'purchase' | 'income' | 'transfer' | 'balance',
+      accountId?: string,
+      dateIso?: string | null,
+    ) => {
+      setEditingEntry(null);
+      setLogDefaultKind(kind);
+      const budgetScopedAcc =
+        activeBudget &&
+        activeBudget.accountId !== 'all' &&
+        accounts.some((a) => a.id === activeBudget.accountId)
+          ? activeBudget.accountId
+          : null;
+      setLogDefaultAccountId(
+        accountId ??
+          (selectedAccountId !== 'all'
+            ? selectedAccountId
+            : budgetScopedAcc ?? accounts[0]?.id ?? null),
+      );
+      setLogDefaultDate(dateIso ?? null);
+      setLogModalOpen(true);
+    },
+    [activeBudget, accounts, selectedAccountId],
+  );
 
-  const openTransfer = () => {
-    if (accounts.length < 2) return;
-    setEditingEntry(null);
-    setLogDefaultKind('transfer');
-    setLogDefaultAccountId(
-      selectedAccountId !== 'all' ? selectedAccountId : accounts[0]?.id ?? null,
-    );
-    setLogDefaultDate(null);
-    setLogModalOpen(true);
-  };
+  const openLogPurchase = useCallback(
+    (accountId?: string, dateIso?: string | null) => openLogWithKind('purchase', accountId, dateIso),
+    [openLogWithKind],
+  );
+
+  const openLogIncome = useCallback(
+    (accountId?: string) => openLogWithKind('income', accountId),
+    [openLogWithKind],
+  );
+
+  const openTransfer = useCallback(
+    (fromAccountId?: string) => {
+      if (accounts.length < 2) return;
+      openLogWithKind('transfer', fromAccountId);
+    },
+    [accounts.length, openLogWithKind],
+  );
+
+  const openQuickComposer = useCallback(() => {
+    triggerHaptic(8);
+    setQuickActionOpen(true);
+  }, []);
 
   const openEditEntry = useCallback((entry: LedgerEntry) => {
     setEditingEntry(entry);
@@ -1943,46 +1081,53 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     setLogModalOpen(true);
   }, []);
 
-  // Desktop keyboard shortcut: press 'n' or '+' outside inputs to open Quick Log
+  // Desktop keyboard shortcut: press 'n' or '+' outside inputs to open Quick Action Sheet
   useEffect(() => {
-    if (!uid || accounts.length === 0 || anyModalOpen) return;
+    if (!uid || anyModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target && target.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (e.key === 'n' || e.key === '+') {
         e.preventDefault();
-        openLogPurchase();
+        openQuickComposer();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [uid, accounts.length, anyModalOpen, selectedAccountId, activeBudget]);
+  }, [uid, anyModalOpen, openQuickComposer]);
 
-  const openAccountsPopup = useCallback((initialAccountId: string | null = null) => {
-    setAccountsPopupInitialId(initialAccountId);
-    setAccountsPopupOpen(true);
+  const openCalendarView = useCallback(() => {
+    void loadCalendarView();
+    setShowSettings(false);
+    setShowBudgets(false);
+    setShowCalendar(true);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
 
-  const handleBrandClick = () => {
-    stopSpring();
-    if (activeTab !== 'home') {
-      setActiveTab('home');
-      setHomeMode('split');
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-      return;
-    }
-    setHomeMode((prev) => (prev === 'split' ? 'expanded' : 'split'));
-    goToHomePage('main');
-  };
+  const openBudgetsView = useCallback(() => {
+    void loadBudgetsTimelineView();
+    setShowSettings(false);
+    setShowCalendar(false);
+    setShowBudgets(true);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
+
+  const openSettingsView = useCallback(() => {
+    void loadSettingsPanel();
+    setShowBudgets(false);
+    setShowCalendar(false);
+    setShowSettings(true);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
 
   if (!authReady) {
-    return <div className="min-h-screen bg-[#FF5500]" aria-hidden="true" />;
+    return <div className="min-h-[100dvh] bg-[var(--ll-bg)]" aria-hidden="true" />;
   }
 
   if (!user) {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-[#FF5500]" aria-hidden="true" />}>
+      <Suspense fallback={<div className="min-h-[100dvh] bg-[var(--ll-bg)]" aria-hidden="true" />}>
         <AuthGate onSignIn={handleSignIn} onGuestSignIn={handleGuestSignIn} />
       </Suspense>
     );
@@ -1990,32 +1135,35 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
   const navItems: Array<{ id: NavTab; label: string; Icon: typeof Home }> = [
     { id: 'home', label: 'Home', Icon: Home },
-    { id: 'analytics', label: 'Analytics', Icon: BarChart3 },
-    { id: 'accounts', label: 'Accounts', Icon: Wallet },
-    { id: 'settings', label: 'Settings', Icon: Menu },
+    { id: 'insights', label: 'Insights', Icon: BarChart3 },
+    { id: 'accounts', label: 'Accounts', Icon: Landmark },
+    { id: 'activity', label: 'Activity', Icon: ReceiptText },
   ];
+
+  const userInitials = (user.displayName || user.email || 'M')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((s) => s[0])
+    .join('')
+    .toUpperCase();
+
+  const detailAccount = selectedDetailAccountId
+    ? accounts.find((a) => a.id === selectedDetailAccountId) ?? null
+    : null;
 
   const selectedAccount =
     selectedAccountId === 'all'
       ? null
       : accounts.find((a) => a.id === selectedAccountId) ?? null;
 
-  const scopeLabel = selectedAccount
-    ? selectedAccount.name
-    : `${includedAccounts.length} of ${accounts.length} included`;
-
-  const weeklyScopeAccounts =
-    selectedAccountId === 'all' ? includedAccounts : scopedAccounts;
-
-  const showHomeViewport =
-    activeTab === 'home' && (!dataLoading || cachedSummary !== null);
+  const firstName = user.displayName ? user.displayName.trim().split(/\s+/)[0] : null;
   const coverCurrency = dataLoading && cachedSummary ? cachedSummary.currency : currency;
   const coverSummary = dataLoading && cachedSummary ? cachedSummary : summary;
   const coverIncludedCount =
     dataLoading && cachedSummary ? cachedSummary.includedCount : includedAccounts.length;
   const coverTotalCount =
     dataLoading && cachedSummary ? cachedSummary.totalCount : accounts.length;
-  const coverHasAccounts = coverTotalCount > 0;
   const coverActiveBudget =
     dataLoading && cachedSummary
       ? cachedSummary.activeBudget ?? null
@@ -2033,100 +1181,127 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
           }
         : null;
 
+  const mobileHeaderDate = new Date().toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+
+  const leftNav = navItems.slice(0, 2);
+  const rightNav = navItems.slice(2, 4);
+
   return (
-    <div
-      className={`ll-top-orange-bg flex ${
-        showHomeViewport ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'
-      }`}
-    >
-      <div
-        className="fixed top-0 inset-x-0 z-40 h-[env(safe-area-inset-top)] bg-[#FF5500] pointer-events-none"
-        aria-hidden="true"
-      />
-      {showHomeViewport && (
-        <header
-          className="fixed top-0 inset-x-0 lg:left-52 z-[15] h-[calc(env(safe-area-inset-top)+44px)] sm:h-[calc(env(safe-area-inset-top)+48px)] bg-[#FF5500]"
-        />
-      )}
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex flex-col w-52 shrink-0 bg-white border-r border-slate-200 sticky top-0 h-[100dvh]">
-        {/* Neon orange Ledgerline brand header — clicking toggles 2/3 split vs expanded */}
-        <button
-          type="button"
-          onClick={handleBrandClick}
-          title={homeMode === 'split' ? 'Expand Home dashboard' : 'Return to 3/4 Ledgerline cover'}
-          className="px-4 py-3.5 bg-[#FF5500] hover:bg-[#E64D00] transition-colors text-left cursor-pointer"
-        >
-          <LedgerlineLogo strokePx={1.85} className="text-white text-[17px]" />
-        </button>
+    <div className="min-h-[100dvh] flex bg-[var(--ll-bg)] text-[var(--ll-text)]">
+      {/* Desktop Editorial Left Sidebar */}
+      <aside className="hidden lg:flex flex-col w-60 shrink-0 sticky top-0 h-[100dvh] border-r border-[var(--ll-border-soft)] bg-[var(--ll-bg)]">
+        <div className="px-6 pt-7 pb-5">
+          <button
+            type="button"
+            onClick={() => handleNavTabSelect('home')}
+            className="cursor-pointer outline-none"
+            aria-label="MARGIN home"
+          >
+            <MarginLogo className="text-[16.5px] text-[var(--ll-text)]" />
+          </button>
+          <p className="text-[12px] text-[var(--ll-text-muted)] mt-1.5">
+            Know what’s yours to spend.
+          </p>
+        </div>
 
-        <nav className="flex-1 px-2.5 py-3 space-y-0.5 overflow-y-auto">
-          {navItems.map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onPointerEnter={() => preloadNavTab(id)}
-              onClick={() => {
-                handleNavTabSelect(id);
-              }}
-              className={`ll-press w-full flex items-center gap-2.5 px-2.5 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer ${
-                activeTab === id
-                  ? 'bg-[#FFF2EB] text-[#C2410C]'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span>{label}</span>
-            </button>
-          ))}
+        <div className="px-5 pb-5">
+          <button
+            type="button"
+            onClick={openQuickComposer}
+            className="ll-press margin-btn-lime w-full h-11 rounded-full text-[13.5px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" strokeWidth={2.5} />
+            New entry
+          </button>
+        </div>
 
-          {accounts.length > 0 && (
-            <div className="pt-4">
-              <div className="px-2.5 mb-1.5 flex items-center justify-between">
-                <p className="text-[11px] font-medium text-slate-400">Scope total</p>
-                <button
-                  type="button"
-                  onClick={() => openAccountsPopup(null)}
-                  className="text-[10px] font-semibold text-[#C2410C] hover:underline cursor-pointer"
-                >
-                  Pop-up
-                </button>
-              </div>
+        <nav aria-label="Primary navigation" className="flex-1 px-3.5 space-y-0.5 overflow-y-auto">
+          {navItems.map(({ id, label, Icon }) => {
+            const active = !showSettings && !showBudgets && !showCalendar && activeTab === id;
+            return (
               <button
+                key={id}
                 type="button"
-                onClick={() => setSelectedAccountId('all')}
-                className={`w-full flex items-center justify-between px-2.5 py-1 text-[11px] rounded-lg transition-colors cursor-pointer ${
-                  selectedAccountId === 'all'
-                    ? 'bg-[#FFF2EB] font-semibold text-[#C2410C]'
-                    : 'text-slate-600 hover:bg-slate-50'
+                aria-current={active ? 'page' : undefined}
+                onPointerEnter={() => preloadNavTab(id)}
+                onClick={() => handleNavTabSelect(id)}
+                className={`ll-press w-full flex items-center gap-3 px-3.5 h-10 text-[14px] rounded-xl whitespace-nowrap cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-[var(--ll-surface-alt)] text-[var(--ll-text)] font-semibold'
+                    : 'text-[var(--ll-text-secondary)] hover:bg-[var(--ll-surface-alt)]/60 hover:text-[var(--ll-text)] font-medium'
                 }`}
               >
-                <span className="truncate">Included ({includedAccounts.length})</span>
-                <span className="font-mono tabular-nums text-slate-500">
-                  {hideTotal
-                    ? '••••'
-                    : formatMoney(includedTotalBalance, currency, { compact: true })}
-                </span>
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${active ? 'text-[var(--ll-accent)]' : ''}`}
+                  strokeWidth={active ? 2.2 : 1.75}
+                />
+                <span>{label}</span>
               </button>
-              <div className="mt-0.5 space-y-0.5 max-h-56 overflow-y-auto">
-                {accounts.map((acc) => {
-                  const inc = isAccountIncluded(acc);
+            );
+          })}
+
+          <div className="pt-4 mt-4 border-t border-[var(--ll-border-soft)] space-y-0.5">
+            <button
+              type="button"
+              onClick={openCalendarView}
+              className={`ll-press w-full flex items-center gap-3 px-3.5 h-10 text-[13.5px] rounded-xl whitespace-nowrap cursor-pointer transition-colors ${
+                showCalendar && !showSettings
+                  ? 'bg-[var(--ll-surface-alt)] text-[var(--ll-text)] font-semibold'
+                  : 'text-[var(--ll-text-secondary)] hover:bg-[var(--ll-surface-alt)]/60 hover:text-[var(--ll-text)] font-medium'
+              }`}
+            >
+              <Calendar className={`w-4 h-4 shrink-0 ${showCalendar ? 'text-[var(--ll-accent)]' : ''}`} strokeWidth={1.75} />
+              <span>Calendar</span>
+            </button>
+            <button
+              type="button"
+              onClick={openBudgetsView}
+              className={`ll-press w-full flex items-center gap-3 px-3.5 h-10 text-[13.5px] rounded-xl whitespace-nowrap cursor-pointer transition-colors ${
+                showBudgets && !showSettings
+                  ? 'bg-[var(--ll-surface-alt)] text-[var(--ll-text)] font-semibold'
+                  : 'text-[var(--ll-text-secondary)] hover:bg-[var(--ll-surface-alt)]/60 hover:text-[var(--ll-text)] font-medium'
+              }`}
+            >
+              <CalendarClock className={`w-4 h-4 shrink-0 ${showBudgets ? 'text-[var(--ll-accent)]' : ''}`} strokeWidth={1.75} />
+              <span>Budgets</span>
+            </button>
+          </div>
+
+          {accounts.length > 0 && (
+            <div className="pt-5 px-1">
+              <p className="px-2.5 mb-2 text-[11.5px] font-medium text-[var(--ll-text-faint)]">
+                Accounts
+              </p>
+              <div className="space-y-0.5">
+                {accounts.slice(0, 6).map((acc) => {
+                  const isActive =
+                    !showSettings && !showBudgets && activeTab === 'accounts' && selectedDetailAccountId === acc.id;
                   return (
                     <button
                       key={acc.id}
                       type="button"
-                      onClick={() => setSelectedAccountId(acc.id)}
-                      className={`w-full flex items-center justify-between gap-2 px-2.5 h-8 text-xs rounded-lg transition-colors cursor-pointer ${
-                        selectedAccountId === acc.id
-                          ? 'bg-[#FFF2EB] font-semibold text-[#C2410C]'
-                          : inc
-                            ? 'text-slate-700 font-medium hover:bg-slate-50'
-                            : 'text-slate-400 hover:bg-slate-50'
+                      onClick={() => {
+                        setShowSettings(false);
+                        setShowBudgets(false);
+                        setActiveTab('accounts');
+                        setSelectedDetailAccountId(acc.id);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-[12.5px] rounded-lg transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[var(--ll-surface-alt)] font-semibold text-[var(--ll-text)]'
+                          : 'text-[var(--ll-text-secondary)] hover:bg-[var(--ll-surface-alt)]/60'
                       }`}
                     >
                       <span className="truncate">{acc.name}</span>
-                      <span className="font-mono tabular-nums shrink-0 text-[11px] text-slate-500">
-                        {formatMoney(acc.currentBalance, currency, { compact: true })}
+                      <span className="font-mono text-[11px] tabular-nums shrink-0 text-[var(--ll-text-muted)]">
+                        {hideTotal
+                          ? '•••'
+                          : formatMoney(acc.currentBalance, currency, {
+                              compact: Math.abs(acc.currentBalance) >= 100_000,
+                            })}
                       </span>
                     </button>
                   );
@@ -2135,1243 +1310,359 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             </div>
           )}
         </nav>
+
+        {/* Bottom Profile Avatar Row → Opens Settings */}
+        <div className="p-3.5 border-t border-[var(--ll-border-soft)]">
+          <button
+            type="button"
+            onClick={openSettingsView}
+            className={`ll-press w-full flex items-center gap-3 px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer ${
+              showSettings
+                ? 'bg-[var(--ll-surface-alt)]'
+                : 'hover:bg-[var(--ll-surface-alt)]/65'
+            }`}
+            aria-label="Open profile and settings"
+          >
+            <span
+              className="w-8 h-8 rounded-full bg-[#C8F169] text-[#10120F] inline-flex items-center justify-center font-editorial text-[13px] font-bold shrink-0"
+              aria-hidden="true"
+            >
+              {userInitials}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-medium text-[var(--ll-text)] truncate">
+                {user.isAnonymous ? 'Guest' : firstName || 'Profile'}
+              </p>
+              <p className="text-[11px] text-[var(--ll-text-muted)] truncate">Settings</p>
+            </div>
+          </button>
+        </div>
       </aside>
 
-      {/* Main Content Area */}
+      {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* HOME: Full-screen horizontal swipe pager (Left = Cover/Home stack, Swipe Right = Dedicated Calendar Screen) */}
-        {showHomeViewport ? (
-          <div
-            ref={homePagerRef}
-            onScroll={syncHomePager}
-            className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar w-full h-[100dvh] overflow-y-hidden"
-          >
-            {/* PAGE 1: Unified Morphing Surface (Cover <-> Expanded Dashboard) */}
-            <div
-              ref={page1Ref}
-              className="snap-start shrink-0 w-full h-full overflow-hidden min-w-0 relative touch-pan-x"
-              style={{
-                backgroundColor: '#FF5500',
-                backgroundImage: 'linear-gradient(to bottom, #FF5500 0, #FF5500 56%, var(--ll-bg) 56%)',
-              }}
-            >
-              {/* Morphing Shared Logo: continuous transform between Cover & Header */}
-              <div
-                ref={morphLogoRef}
-                onClick={handleBrandClick}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleBrandClick();
-                  }
-                }}
-                title={homeMode === 'split' ? 'Expand Home dashboard' : 'Return to Ledgerline cover'}
-                className="absolute top-0 left-0 z-30 cursor-pointer select-none text-white pointer-events-auto flex flex-col items-start outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent]"
-                style={{
-                  transformOrigin: 'top left',
-                  willChange: 'transform',
-                  opacity: 0,
-                }}
-              >
-                <LedgerlineLogo
-                  fullWidth
-                  strokePx={3.25}
-                  arrowRef={morphArrowRef}
-                  shaftRef={morphShaftRef}
-                  pathRef={morphPathRef}
-                  className="text-white"
-                  style={{
-                    fontSize: 'clamp(2.05rem, 9.6vw, 7.2rem)',
-                  }}
-                />
-                <span
-                  ref={morphSubtitleRef}
-                  className="mt-2.5 text-[10px] font-medium uppercase no-underline text-white/90 tracking-wide pointer-events-none"
-                  style={{ willChange: 'opacity, transform' }}
-                >
-                  Track your finances
-                </span>
-              </div>
-
-              {/* PINNED SHRINKING ORANGE HEADER (50% Cover -> Compact Top Header Bar) */}
-              <div
-                ref={coverHeaderShellRef}
-                className="absolute inset-x-0 top-0 h-[50%] flex flex-col overflow-visible z-20"
-                style={{ willChange: 'transform' }}
-              >
-                {/* Solid orange top skirt welded above header so pulling down NEVER exposes a black notification bar gap */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 -top-44 h-48 bg-[#FF5500] z-0"
-                />
-                {/* Clipped inner orange canvas for illustration, ambient glow & burnt-orange gradient */}
-                <div className="absolute inset-0 bg-[#FF5500] overflow-hidden z-0">
-                  <div
-                    ref={coverHeaderTintRef}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FF6318] via-[#FF5500] to-[#DE3F00]"
-                    style={{ willChange: 'opacity' }}
-                  />
-                  {/* Soft drifting ambient light bloom behind the cover illustration */}
-                  <div
-                    aria-hidden="true"
-                    className="ll-cover-ambient-glow pointer-events-none absolute -inset-8 z-0"
-                  />
-                  <div
-                    ref={coverArtLayerRef}
-                    aria-hidden="true"
-                    className="pointer-events-none select-none absolute inset-0"
-                    style={{ contain: 'layout style paint', willChange: 'opacity' }}
-                  >
-                    <div className="absolute inset-x-0 bottom-0 h-[97%]">
-                      <img
-                        src={coverIllustration}
-                        alt=""
-                        decoding="async"
-                        className="w-full h-full object-cover object-[42%_12%] sm:object-contain sm:object-bottom sm:translate-x-[4%]"
-                      />
-                    </div>
-                    <div className="pointer-events-none absolute inset-x-0 top-0 h-[16%] bg-gradient-to-b from-[#FF5500] via-[#FF5500]/65 to-transparent" />
-                    <div className="hidden sm:block pointer-events-none absolute inset-y-0 left-0 w-[14%] bg-gradient-to-r from-[#FF5500] to-transparent" />
-                    <div className="hidden sm:block pointer-events-none absolute inset-y-0 right-0 w-[14%] bg-gradient-to-l from-[#FF5500] to-transparent" />
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-[#2B130B]/48 via-[#2B130B]/14 to-transparent" />
-                  </div>
-                </div>
-
-                {/* Top Bar (counter-translates so controls remain pinned at top: 0) */}
-                <div
-                  ref={coverTopBarRef}
-                  className="relative z-10 pt-[env(safe-area-inset-top)] px-3 sm:px-6 shrink-0"
-                  style={{ willChange: 'transform' }}
-                >
-                  <div className="h-11 sm:h-12 flex items-center justify-between gap-2.5 relative">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <button
-                        ref={headerLogoAnchorRef}
-                        type="button"
-                        onClick={handleBrandClick}
-                        title="Return to Ledgerline cover"
-                        className="opacity-0 pointer-events-none text-white shrink-0 select-none"
-                        aria-hidden="true"
-                      >
-                        <LedgerlineLogo
-                          strokePx={1.85}
-                          arrowRef={headerArrowAnchorRef}
-                          className="text-[15px] sm:text-[17px]"
-                        />
-                      </button>
-                    </div>
-
-                    {/* Cover-state top-right actions */}
-                    <div
-                      ref={coverTopActionsRef}
-                      className="absolute right-0 inset-y-0 flex items-center gap-2 shrink-0"
-                      style={{ willChange: 'opacity, transform' }}
-                    >
-                      <PWAInstallButton variant="cover" />
-                      <button
-                        type="button"
-                        onClick={() => goToHomePage('calendar')}
-                        aria-label="Calendar"
-                        title="Calendar"
-                        className="ll-press ll-glass-chip inline-flex items-center justify-center w-9 h-9 text-white rounded-full hover:bg-white/30 transition-colors cursor-pointer"
-                      >
-                        <Calendar className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    {/* Header-state top-right actions */}
-                    <div
-                      ref={headerTopActionsRef}
-                      className="flex items-center gap-1.5 shrink-0"
-                      style={{ opacity: 0, pointerEvents: 'none', willChange: 'opacity, transform' }}
-                    >
-                      <PWAInstallButton variant="header" />
-                      <button
-                        type="button"
-                        onClick={() => goToHomePage('calendar')}
-                        className="inline-flex items-center gap-1 px-2 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Calendar className="w-3 h-3" />
-                        <span className="hidden sm:inline">Calendar</span>
-                        <ChevronRight className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setHomeMode('split')}
-                        className="hidden sm:inline-flex items-center px-2.5 h-7 text-[11px] font-semibold text-white bg-transparent border border-white/40 rounded-md hover:bg-white/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        Cover
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Clickable Cover Wordmark Anchor */}
+        {/* Minimal Consistent Mobile Sticky Header (hidden on full-bleed Hero Home & dedicated sub-views) */}
+        {!showSettings &&
+          !showBudgets &&
+          !showCalendar &&
+          activeTab !== 'home' &&
+          !(activeTab === 'accounts' && detailAccount) && (
+            <header className="lg:hidden sticky top-0 z-30 margin-header-glass border-b border-[var(--ll-border-soft)] pt-[env(safe-area-inset-top)]">
+              <div className="h-[52px] px-5 flex items-center justify-between gap-4">
                 <button
-                  ref={coverLogoBtnRef}
                   type="button"
-                  onClick={() => setHomeMode('expanded')}
-                  className="relative z-10 flex-1 min-h-0 w-full overflow-hidden flex flex-col items-start justify-end px-5 sm:px-10 pb-4 sm:pb-7 text-left cursor-pointer select-none outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent]"
+                  onClick={() => handleNavTabSelect('home')}
+                  className="cursor-pointer outline-none whitespace-nowrap shrink-0"
+                  aria-label="MARGIN home"
                 >
-                  <div
-                    ref={coverLogoAnchorRef}
-                    className="pointer-events-none w-full"
-                    aria-hidden="true"
-                  >
-                    <LedgerlineLogo
-                      fullWidth
-                      strokePx={3.25}
-                      arrowRef={coverArrowAnchorRef}
-                      className="text-white"
-                      style={{
-                        fontSize: 'clamp(2.05rem, 9.6vw, 7.2rem)',
-                      }}
-                    />
-                  </div>
-                  <span
-                    ref={coverSubtitleAnchorRef}
-                    className="pointer-events-none mt-2 text-[10px] font-medium uppercase no-underline text-white/95 tracking-wide"
-                  >
-                    Track your finances
-                  </span>
+                  <MarginLogo className="text-[15px] text-[var(--ll-text)]" />
                 </button>
-              </div>
 
-              {/* RESTING COVER LOWER 1/2: Layered Glass Budget/Total Card + Compact Current Week Calendar */}
-              <section
-                ref={bottomCardSectionRef}
-                className="ll-glass-surface absolute inset-x-0 bottom-0 h-[50%] min-h-0 w-full flex flex-col overflow-hidden z-10 pb-[calc(76px+env(safe-area-inset-bottom))] lg:pb-0"
-                style={{
-                  willChange: 'transform, opacity',
-                  backgroundImage:
-                    'radial-gradient(65% 58% at 14% 0%, var(--ll-orb-1) 0%, transparent 72%), radial-gradient(58% 55% at 88% 92%, var(--ll-orb-2) 0%, transparent 72%)',
-                }}
-              >
-                {/* MIDDLE 1/4: Horizontally scrollable card (Default = Budget, Swipe Right = Total) */}
-                <div className="flex-1 min-h-0 w-full flex flex-col justify-center overflow-hidden">
-                    {dataError && (
-                      <div className="mx-4 sm:mx-10 mt-1.5 bg-red-50 border border-red-200 rounded-lg px-3 py-1 text-[11px] text-red-800 truncate shrink-0">
-                        {dataError.toLowerCase().includes('quota exceeded')
-                          ? 'Daily database quota exceeded. It resets at midnight Pacific time.'
-                          : 'Unable to sync data right now.'}
-                      </div>
-                    )}
-
-                    {!coverHasAccounts ? (
-                      <div className="w-full max-w-[1220px] mx-auto px-3 sm:px-8 py-2 flex items-center justify-between gap-2.5">
-                        <div className="min-w-0">
-                          <p className="text-[11px] text-slate-500">Budget & total</p>
-                          <h1 className="text-sm sm:text-xl font-semibold text-slate-900 leading-tight truncate">
-                            Add your first account
-                          </h1>
-                          <p className="hidden sm:block text-[11px] text-slate-500 mt-0.5 truncate">
-                            Set a starting total, threshold %, and optional goal target.
-                          </p>
-                        </div>
-                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 sm:gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={openAddAccount}
-                            className="inline-flex items-center justify-center gap-1 px-3 h-8 sm:h-9 text-xs font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] transition-colors whitespace-nowrap cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            Add account
-                          </button>
-                          {!seededDemo && (
-                            <button
-                              type="button"
-                              disabled={seeding}
-                              onClick={handleSeedSample}
-                              className="px-3 h-7.5 sm:h-9 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-                            >
-                              {seeding ? 'Loading...' : 'Sample'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div
-                          ref={bottomCardRef}
-                          onScroll={syncBottomCard}
-                          data-no-pager="true"
-                          className="flex-1 min-h-0 w-full flex overflow-x-auto snap-x snap-mandatory no-scrollbar"
-                        >
-                          {/* SLIDE 1 (DEFAULT): BUDGET */}
-                          <div className="snap-start shrink-0 w-full h-full px-4 sm:px-8 py-2 flex items-center">
-                            <div className="w-full max-w-[1220px] mx-auto flex items-center justify-between gap-3 sm:gap-6">
-                              {coverActiveBudget ? (
-                                <div className="min-w-0 flex-1 max-w-md">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const full = budgets.find((b) => b.id === coverActiveBudget.id);
-                                      if (full) openEditBudget(full);
-                                      else openAddBudget();
-                                    }}
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer max-w-full"
-                                  >
-                                    <span className="truncate">
-                                      {coverActiveBudget.name} · {coverActiveBudget.stateLabel}
-                                    </span>
-                                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-                                  </button>
-
-                                  <p
-                                    className={`font-mono text-2xl sm:text-3xl lg:text-4xl font-bold tabular-nums tracking-tight mt-0.5 leading-tight truncate ${
-                                      coverActiveBudget.remaining >= 0
-                                        ? 'text-[#FF5500]'
-                                        : 'text-red-700'
-                                    }`}
-                                  >
-                                    {coverActiveBudget.remaining >= 0
-                                      ? formatMoney(coverActiveBudget.remaining, coverCurrency)
-                                      : `−${formatMoney(Math.abs(coverActiveBudget.remaining), coverCurrency)}`}
-                                  </p>
-
-                                  <div className="mt-1.5 flex items-center gap-2.5 max-w-[290px]">
-                                    <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                      <div
-                                        className="h-full rounded-full transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                                        style={{
-                                          width: `${Math.min(100, Math.max(0, coverActiveBudget.pctUsed))}%`,
-                                          backgroundColor:
-                                            coverActiveBudget.remaining < -0.004 ||
-                                            coverActiveBudget.pctUsed >= 100
-                                              ? '#DC2626'
-                                              : coverActiveBudget.pctUsed >= 80
-                                                ? '#D97706'
-                                                : '#FF5500',
-                                        }}
-                                      />
-                                    </div>
-                                    <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
-                                      {formatMoney(coverActiveBudget.amount, coverCurrency, {
-                                        compact: coverActiveBudget.amount >= 10000,
-                                      })}{' '}
-                                      · {formatDateRangeShort(coverActiveBudget.startDate, coverActiveBudget.endDate)}
-                                    </span>
-                                  </div>
-                                </div>
-                              ) : (
-                                <div className="min-w-0 flex-1 max-w-md">
-                                  <span className="text-xs font-medium text-slate-500">
-                                    Budget
-                                  </span>
-
-                                  <p className="font-mono text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-300 tabular-nums mt-0.5 leading-tight tracking-wider">
-                                    —
-                                  </p>
-
-                                  <div className="mt-1 flex items-center gap-3">
-                                    <button
-                                      type="button"
-                                      onClick={openAddBudget}
-                                      className="text-xs font-semibold text-[#C2410C] hover:underline cursor-pointer"
-                                    >
-                                      Set budget
-                                    </button>
-                                    <span className="text-slate-300" aria-hidden="true">·</span>
-                                    <button
-                                      type="button"
-                                      onClick={() => openForecast()}
-                                      className="text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
-                                    >
-                                      Forecast
-                                    </button>
-                                  </div>
-                                </div>
-                              )}
-
-                              <div className="flex items-center shrink-0">
-                                <button
-                                  type="button"
-                                  disabled={dataLoading && accounts.length === 0}
-                                  onClick={() =>
-                                    coverActiveBudget
-                                      ? openForecast(budgets.find((b) => b.id === coverActiveBudget.id) ?? null)
-                                      : openAccountsPopup(null)
-                                  }
-                                  className="ll-press inline-flex items-center justify-center gap-1.5 px-4 h-9.5 sm:h-10 text-xs font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] rounded-full disabled:opacity-60 whitespace-nowrap cursor-pointer"
-                                >
-                                  {coverActiveBudget ? 'Forecast' : 'Accounts'}
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* SLIDE 2 (SWIPE RIGHT): TOTAL */}
-                          <div className="snap-start shrink-0 w-full h-full px-4 sm:px-8 py-2 flex items-center">
-                            <div className="w-full max-w-[1220px] mx-auto flex items-center justify-between gap-3 sm:gap-6">
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => openAccountsPopup(selectedAccount ? selectedAccount.id : null)}
-                                    className="inline-flex items-center gap-0.5 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer max-w-full"
-                                  >
-                                    <span className="truncate">
-                                      {selectedAccount
-                                        ? selectedAccount.name
-                                        : `Net total · ${coverIncludedCount}/${coverTotalCount}`}
-                                    </span>
-                                    <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={toggleHideTotal}
-                                    aria-label={hideTotal ? 'Show total value' : 'Hide total value'}
-                                    title={hideTotal ? 'Show total' : 'Hide total'}
-                                    className="w-7 h-7 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer shrink-0"
-                                  >
-                                    {hideTotal ? (
-                                      <Eye className="w-3.5 h-3.5" />
-                                    ) : (
-                                      <EyeOff className="w-3.5 h-3.5" />
-                                    )}
-                                  </button>
-                                </div>
-
-                                <p className="font-mono text-2xl sm:text-3xl lg:text-4xl font-bold text-[#FF5500] tabular-nums tracking-tight mt-0.5 leading-tight truncate">
-                                  {hideTotal
-                                    ? '••••••'
-                                    : formatMoney(coverSummary.totalCurrent, coverCurrency)}
-                                </p>
-
-                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs">
-                                  {hideTotal ? (
-                                    <span className="text-slate-400">Hidden</span>
-                                  ) : (
-                                    <>
-                                      <span
-                                        className={`inline-flex items-center gap-0.5 font-mono font-medium tabular-nums ${
-                                          coverSummary.totalDelta > 0.004
-                                            ? 'text-emerald-700'
-                                            : coverSummary.totalDelta < -0.004
-                                              ? 'text-red-700'
-                                              : 'text-slate-500'
-                                        }`}
-                                      >
-                                        {coverSummary.totalDelta > 0.004 ? (
-                                          <ArrowUpRight className="w-3 h-3 shrink-0" />
-                                        ) : coverSummary.totalDelta < -0.004 ? (
-                                          <ArrowDownRight className="w-3 h-3 shrink-0" />
-                                        ) : null}
-                                        {formatMoney(coverSummary.totalDelta, coverCurrency, { signed: true })} (
-                                        {formatPercent(coverSummary.totalDeltaPct, true)})
-                                      </span>
-                                      <span className="hidden sm:inline text-slate-300">·</span>
-                                      <span className="hidden sm:inline font-mono text-slate-500 tabular-nums">
-                                        Start {formatMoney(coverSummary.totalStarting, coverCurrency)}
-                                      </span>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="flex items-center shrink-0">
-                                <button
-                                  type="button"
-                                  disabled={dataLoading && accounts.length === 0}
-                                  onClick={() => openAccountsPopup(null)}
-                                  className="ll-press inline-flex items-center justify-center gap-1.5 px-4 h-9.5 sm:h-10 text-xs font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] rounded-full disabled:opacity-60 whitespace-nowrap cursor-pointer"
-                                >
-                                  Accounts
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Sleek iOS Page Switcher */}
-                        <div className="shrink-0 pb-1 flex items-center justify-center gap-4">
-                          <button
-                            type="button"
-                            onClick={() => goToBottomCard('budget')}
-                            className={`inline-flex items-center gap-1.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                              bottomCardPage === 'budget'
-                                ? 'text-slate-900'
-                                : 'text-slate-400 hover:text-slate-600'
-                            }`}
-                          >
-                            <span
-                              className={`h-1 rounded-full transition-[width,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                                bottomCardPage === 'budget' ? 'w-3.5 bg-[#FF5500]' : 'w-1 bg-slate-300'
-                              }`}
-                            />
-                            Budget
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => goToBottomCard('total')}
-                            className={`inline-flex items-center gap-1.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                              bottomCardPage === 'total'
-                                ? 'text-slate-900'
-                                : 'text-slate-400 hover:text-slate-600'
-                            }`}
-                          >
-                            <span
-                              className={`h-1 rounded-full transition-[width,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                                bottomCardPage === 'total' ? 'w-3.5 bg-[#FF5500]' : 'w-1 bg-slate-300'
-                              }`}
-                            />
-                            Total
-                          </button>
-                        </div>
-                      </>
-                    )}
-                    </div>
-
-                    {/* BOTTOM 1/4: Compact Current Week Calendar (Red / Green overview, borderless) */}
-                    <div className="flex-1 min-h-0 w-full overflow-hidden">
-                      <WeeklyCalendarStrip
-                        variant="compact"
-                        accounts={accounts}
-                        entries={entries}
-                        currency={coverCurrency}
-                        selectedAccountId={selectedAccountId}
-                        onSelectDate={setSelectedCalendarDate}
-                      />
-                    </div>
-                  </section>
-
-              {/* RESTING EXPANDED DASHBOARD LAYER (welded directly beneath orange header) */}
-              <div
-                ref={homeExpandedLayerRef}
-                className="ll-ambient-stage absolute inset-0 flex flex-col overflow-hidden z-10"
-                style={{ opacity: 0, pointerEvents: 'none' }}
-              >
-
-                {/* Exact header height spacer so scrollable dashboard starts cleanly below pinned orange header */}
-                <div
-                  ref={headerSpacerRef}
-                  aria-hidden="true"
-                  className="pt-[env(safe-area-inset-top)] shrink-0 pointer-events-none"
-                >
-                  <div className="h-11 sm:h-12" />
-                </div>
-
-                <main
-                  ref={homeMainRef}
-                  onScroll={(e) => {
-                    if (e.currentTarget.scrollTop > 2) {
-                      lastNonZeroScrollAtRef.current = Date.now();
-                    }
-                  }}
-                  className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-y-none touch-pan-y w-full"
-                >
-                    <div className="ll-stagger w-full max-w-[1220px] mx-auto px-4 sm:px-6 pt-0 sm:pt-6 pb-[calc(112px+env(safe-area-inset-bottom))] lg:pb-10 space-y-6">
-                    {dataError && (
-                      <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-800">
-                        {dataError.toLowerCase().includes('quota exceeded')
-                          ? 'Daily database quota exceeded. It resets at midnight Pacific time.'
-                          : 'Unable to sync data right now. Please refresh and check your connection.'}
-                      </div>
-                    )}
-
-                    {dataLoading && accounts.length === 0 ? (
-                      <div className="space-y-3 animate-pulse">
-                        <div className="h-24 bg-white border border-slate-200 rounded-xl" />
-                        <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-                          <div className="h-44 bg-white border border-slate-200 rounded-xl" />
-                          <div className="h-44 bg-white border border-slate-200 rounded-xl" />
-                        </div>
-                      </div>
-                    ) : accounts.length === 0 ? (
-                      <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10 text-center max-w-lg mx-auto mt-4">
-                        <Wallet className="w-7 h-7 text-slate-400 mx-auto mb-3" />
-                        <h1 className="text-lg font-semibold text-slate-900 mb-1.5">
-                          Add your first bank account
-                        </h1>
-                        <p className="text-xs text-slate-600 leading-relaxed mb-5">
-                          Set a starting balance, loss/spend threshold percentage, and optional goal
-                          target. Choose which accounts count toward your total, log entries, or
-                          update balances directly.
-                        </p>
-                        <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
-                          <button
-                            type="button"
-                            onClick={openAddAccount}
-                            className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 px-4 text-xs font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] transition-colors cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            Add account
-                          </button>
-                          {!seededDemo && (
-                            <button
-                              type="button"
-                              disabled={seeding}
-                              onClick={handleSeedSample}
-                              className="w-full sm:w-auto h-9 px-4 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
-                            >
-                              {seeding ? 'Loading sample...' : 'Load sample accounts'}
-                            </button>
-                          )}
-                        </div>
-                      </section>
-                    ) : (
-                      <>
-                        <section className="ll-hero-bleed-card -mx-4 sm:mx-0 sm:rounded-[32px] rounded-b-[32px] px-5 pt-7 pb-6 sm:px-8 sm:py-8 text-white">
-                          <img
-                            src="/src/assets/images/editorial_hero_light_1798863318213.jpg"
-                            alt=""
-                            aria-hidden="true"
-                            decoding="async"
-                            referrerPolicy="no-referrer"
-                            className="absolute inset-0 w-full h-full object-cover object-center opacity-70 scale-105 pointer-events-none select-none"
-                          />
-                          <div aria-hidden="true" className="ll-hero-bleed-scrim absolute inset-0 pointer-events-none" />
-
-                          <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    openAccountsPopup(selectedAccount ? selectedAccount.id : null)
-                                  }
-                                  className="inline-flex items-center gap-1 min-h-[28px] text-[13px] font-medium text-white/85 hover:text-white transition-colors cursor-pointer"
-                                >
-                                  <span>
-                                    {selectedAccount
-                                      ? `${selectedAccount.name}`
-                                      : `Total balance · ${includedAccounts.length} of ${accounts.length} included`}
-                                  </span>
-                                  <ChevronRight className="w-3.5 h-3.5 text-white/65" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={toggleHideTotal}
-                                  aria-label={hideTotal ? 'Show total value' : 'Hide total value'}
-                                  title={hideTotal ? 'Show total' : 'Hide total'}
-                                  className="ll-press w-8 h-8 inline-flex items-center justify-center text-white/75 hover:text-white hover:bg-white/15 rounded-full transition-colors cursor-pointer"
-                                >
-                                  {hideTotal ? (
-                                    <Eye className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <EyeOff className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
-                                {selectedAccount && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedAccountId('all')}
-                                    className="text-[13px] font-semibold text-white underline underline-offset-4 decoration-white/50 hover:text-white/85 cursor-pointer"
-                                  >
-                                    Show all
-                                  </button>
-                                )}
-                              </div>
-
-                              <p className="ll-editorial-num text-[44px] sm:text-[58px] font-semibold text-white leading-[1.02] mt-2 drop-shadow-[0_2px_14px_rgba(0,0,0,0.28)]">
-                                {hideTotal ? '••••••' : formatMoney(summary.totalCurrent, currency)}
-                              </p>
-
-                              <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-                                {hideTotal ? (
-                                  <span className="text-white/70">Balance hidden for privacy</span>
-                                ) : (
-                                  <>
-                                    <span className="inline-flex items-center gap-1 font-mono font-medium tabular-nums text-white">
-                                      {summary.totalDelta > 0.004 ? (
-                                        <ArrowUpRight className="w-3.5 h-3.5 text-emerald-300" />
-                                      ) : summary.totalDelta < -0.004 ? (
-                                        <ArrowDownRight className="w-3.5 h-3.5 text-orange-300" />
-                                      ) : null}
-                                      {formatMoney(summary.totalDelta, currency, { signed: true })} (
-                                      {formatPercent(summary.totalDeltaPct, true)})
-                                    </span>
-                                    <span className="text-white/35" aria-hidden="true">·</span>
-                                    <span className="text-white/75 font-mono tabular-nums">
-                                      Start {formatMoney(summary.totalStarting, currency)}
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-
-                              {/* Hairline editorial threshold meter */}
-                              {summary.totalThresholdBudget > 0 && (
-                                <div className="mt-5 max-w-md space-y-2">
-                                  <div className="h-[3px] bg-white/20 rounded-full overflow-hidden">
-                                    <div
-                                      className="h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]"
-                                      style={{
-                                        width: `${Math.min(100, Math.max(0, summary.totalThresholdPct))}%`,
-                                        backgroundColor:
-                                          summary.totalSafeRemaining < -0.004
-                                            ? '#FCA5A5'
-                                            : '#FF6B24',
-                                      }}
-                                    />
-                                  </div>
-                                  <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                                    <span className="text-white/75">
-                                      {summary.totalThresholdPct.toFixed(0)}% of limit used
-                                    </span>
-                                    <span className="font-mono font-medium text-white">
-                                      {formatMoney(summary.totalSafeRemaining, currency, {
-                                        compact: Math.abs(summary.totalSafeRemaining) >= 100000,
-                                      })}{' '}
-                                      buffer
-                                    </span>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-2.5 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => openForecast()}
-                                className="ll-press ll-glass-chip flex-1 sm:flex-initial inline-flex items-center justify-center px-5 h-11 text-[13px] font-semibold text-white hover:bg-white/28 rounded-full whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                Forecast
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openLogPurchase()}
-                                className="ll-press flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-6 h-11 text-[13px] font-semibold text-[#141413] bg-white hover:bg-white/92 rounded-full shadow-[0_12px_28px_-10px_rgba(0,0,0,0.45)] whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                <Plus className="w-4 h-4" strokeWidth={2.5} />
-                                Log
-                              </button>
-                            </div>
-                          </div>
-
-                          {scopedAccounts.length === 0 && (
-                            <p className="relative z-10 mt-5 pt-4 border-t border-white/15 text-[13px] text-white/85 font-medium">
-                              No accounts are included in your total yet. Tap an account below to include it.
-                            </p>
-                          )}
-                        </section>
-
-                        <WeeklyCalendarStrip
-                          variant="detailed"
-                          accounts={accounts}
-                          entries={entries}
-                          currency={currency}
-                          selectedAccountId={selectedAccountId}
-                          onSelectDate={setSelectedCalendarDate}
-                        />
-
-                        <AccountsCarousel
-                          accounts={accounts}
-                          entries={entries}
-                          currency={currency}
-                          selectedAccountId={selectedAccountId}
-                          onOpenPopup={openAccountsPopup}
-                          onToggleInclude={handleToggleInclude}
-                          onAddAccount={openAddAccount}
-                        />
-
-                        <Suspense fallback={<PanelSkeleton heightClass="h-56" />}>
-                          <LedgerTable
-                            accounts={accounts}
-                            entries={entries}
-                            currency={currency}
-                            selectedAccountId={selectedAccountId}
-                            onEditEntry={openEditEntry}
-                            onDeleteEntry={handleDeleteEntry}
-                            onClearAccountFilter={clearAccountFilter}
-                            maxEntries={5}
-                            onViewAll={() => {
-                              setAnalyticsView('activity');
-                              setActivityView('entries');
-                              handleNavTabSelect('analytics');
-                            }}
-                          />
-                        </Suspense>
-                      </>
-                    )}
-                    </div>
-                  </main>
-              </div>
-            </div>
-
-            {/* PAGE 2 (Swipe Right from Home Screen): Dedicated Full-Screen Glassy Calendar */}
-            <div className="snap-start shrink-0 w-full flex flex-col ll-top-orange-bg h-full overflow-y-auto">
-              <header className="sticky top-0 z-30 bg-[#FF5500] pt-[env(safe-area-inset-top)] px-3 sm:px-6 shrink-0 ll-elastic-header">
-                <div className="h-11 sm:h-12 flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => goToHomePage('main')}
-                      className="inline-flex items-center gap-1 px-2 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                      Home
-                    </button>
-                    <h1 className="font-display text-sm sm:text-base font-bold tracking-tight text-white truncate">
-                      Calendar
-                    </h1>
-                  </div>
-
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="font-mono text-[11.5px] text-[var(--ll-text-muted)] tabular-nums">
+                    {mobileHeaderDate}
+                  </span>
                   <button
                     type="button"
-                    disabled={accounts.length === 0}
-                    onClick={() => openLogPurchase()}
-                    className="inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-slate-900 bg-white rounded-md hover:bg-slate-50 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    onClick={openSettingsView}
+                    aria-label="Open profile and settings"
+                    className="ll-press w-9 h-9 rounded-full inline-flex items-center justify-center font-editorial text-[13.5px] font-bold cursor-pointer bg-[#C8F169] text-[#10120F]"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    Log
-                  </button>
-                </div>
-              </header>
-
-              <main className="calendar-glass-bg flex-1 shrink-0 w-full flex flex-col px-2.5 sm:px-5 pt-2 sm:pt-2.5 pb-[calc(76px+env(safe-area-inset-bottom))] lg:pb-3 gap-1.5">
-                <p className="text-[11px] font-medium text-[#C2410C] truncate shrink-0 px-1">
-                  {scopeLabel} · Tap any date to view spending or add a purchase
-                </p>
-
-                <Suspense fallback={<PanelSkeleton heightClass="flex-1 min-h-80" />}>
-                  <SpendingCalendar
-                    accounts={accounts}
-                    entries={entries}
-                    currency={currency}
-                    selectedAccountId={selectedAccountId}
-                    onSelectDate={(iso) => setSelectedCalendarDate(iso)}
-                  />
-                </Suspense>
-              </main>
-            </div>
-          </div>
-        ) : (
-          <div className="relative ll-ambient-stage flex-1 flex flex-col min-h-[100dvh] overflow-x-clip">
-            {/* Unified solid orange Ledgerline header welded to the top safe area */}
-            <header className="fixed top-0 inset-x-0 lg:left-52 z-40 bg-[#FF5500] pt-[env(safe-area-inset-top)] px-3 sm:px-6 shrink-0">
-              <div className="h-11 sm:h-12 flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2 min-w-0">
-                  <button
-                    type="button"
-                    onClick={handleBrandClick}
-                    title="Return to 3/4 Ledgerline cover"
-                    className="ll-press text-white hover:text-white/90 transition-colors shrink-0 cursor-pointer flex items-center"
-                  >
-                    <LedgerlineLogo strokePx={2.5} className="text-[24px] sm:text-[26px]" />
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <PWAInstallButton variant="header" />
-                  {accounts.length > 0 && activeTab !== 'settings' && activeTab !== 'accounts' && (
-                    <button
-                      type="button"
-                      onClick={() => openLogPurchase()}
-                      className="ll-press inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                      Log
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={openAddAccount}
-                    className="ll-press hidden sm:inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                    Add account
+                    {userInitials}
                   </button>
                 </div>
               </div>
             </header>
+          )}
 
-            {/* Exact header height spacer so content begins cleanly below the fixed orange header */}
-            <div aria-hidden="true" className="pt-[env(safe-area-inset-top)] shrink-0 pointer-events-none">
-              <div className="h-11 sm:h-12" />
-            </div>
-
-            <main
-              key={activeTab}
-              className={
-                activeTab === 'accounts' && accounts.length > 0 && !dataLoading
-                  ? 'll-view relative z-10 flex-1 w-full max-w-[1220px] mx-auto px-0 sm:px-6 pt-0 pb-0 flex flex-col'
-                  : 'll-view ll-stagger relative z-10 flex-1 w-full max-w-[1220px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-[calc(104px+env(safe-area-inset-bottom))] lg:pb-12 space-y-6'
-              }
+        {/* Data Error Banner */}
+        {dataError && (
+          <div
+            role="alert"
+            className="mx-5 sm:mx-8 mt-4 px-4 py-3 rounded-2xl border border-[var(--ll-negative)]/30 bg-[var(--ll-negative-soft)] text-[13px] text-[var(--ll-negative)] flex items-center justify-between gap-3"
+          >
+            <span className="min-w-0 truncate">{dataError}</span>
+            <button
+              type="button"
+              onClick={() => setDataError(null)}
+              className="text-xs font-semibold hover:underline shrink-0 cursor-pointer"
             >
-              {dataError && (
-                <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-800">
-                  {dataError.toLowerCase().includes('quota exceeded')
-                    ? 'Daily database quota exceeded. It resets at midnight Pacific time.'
-                    : 'Unable to sync data right now. Please refresh and check your connection.'}
-                </div>
-              )}
-
-              {dataLoading ? (
-                <div className="space-y-3 animate-pulse">
-                  <div className="h-24 bg-white border border-slate-200 rounded-xl" />
-                  <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-                    <div className="h-44 bg-white border border-slate-200 rounded-xl" />
-                    <div className="h-44 bg-white border border-slate-200 rounded-xl" />
-                  </div>
-                  <div className="h-60 bg-white border border-slate-200 rounded-xl" />
-                </div>
-              ) : activeTab === 'settings' ? (
-                <div className="space-y-6">
-                  <header className="px-0.5 space-y-1">
-                    <h1 className="font-editorial text-[34px] sm:text-[42px] font-semibold tracking-[-0.025em] leading-[1.05] text-slate-900">
-                      Settings
-                    </h1>
-                    <p className="text-[13px] text-slate-500">
-                      Appearance, currency, backups, and account controls.
-                    </p>
-                  </header>
-                  <Suspense fallback={<PanelSkeleton heightClass="h-64" />}>
-                    <SettingsPanel
-                      currency={currency}
-                      onChangeCurrency={handleCurrencyChange}
-                      homeMode={homeMode}
-                      onChangeHomeMode={(mode) => {
-                        setHomeMode(mode);
-                        setActiveTab('home');
-                        setHomePage('main');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      themeMode={themeMode}
-                      onChangeThemeMode={handleThemeModeChange}
-                      budgetBehavior={budgetBehavior}
-                      onChangeBudgetBehavior={handleBudgetBehaviorChange}
-                      userDisplayName={user.displayName}
-                      userEmail={user.email}
-                      isGuest={user.isAnonymous}
-                      onLinkGoogle={handleLinkGoogle}
-                      onSignOut={handleSignOut}
-                      onResetAllData={handleResetAllData}
-                      accounts={accounts}
-                      entries={entries}
-                      budgets={budgets}
-                      hideTotal={hideTotal}
-                      onToggleHideTotal={toggleHideTotal}
-                    />
-                  </Suspense>
-                </div>
-              ) : accounts.length === 0 ? (
-                <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10 text-center max-w-lg mx-auto mt-4">
-                  <Wallet className="w-7 h-7 text-slate-400 mx-auto mb-3" />
-                  <h1 className="text-lg font-semibold text-slate-900 mb-1.5">
-                    Add your first bank account
-                  </h1>
-                  <p className="text-xs text-slate-600 leading-relaxed mb-5">
-                    Set a starting balance, loss/spend threshold percentage, and optional goal
-                    target. Choose which accounts count toward your total, log entries, or update
-                    balances directly.
-                  </p>
-                  <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={openAddAccount}
-                      className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 px-4 text-xs font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] transition-colors cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      Add account
-                    </button>
-                    {!seededDemo && (
-                      <button
-                        type="button"
-                        disabled={seeding}
-                        onClick={handleSeedSample}
-                        className="w-full sm:w-auto h-9 px-4 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
-                      >
-                        {seeding ? 'Loading sample...' : 'Load sample accounts'}
-                      </button>
-                    )}
-                  </div>
-                </section>
-              ) : (
-                <>
-                  {activeTab === 'analytics' && (
-                    <div className="space-y-6">
-                      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 px-0.5">
-                        <div className="space-y-1">
-                          <h1 className="font-editorial text-[34px] sm:text-[42px] font-semibold tracking-[-0.025em] leading-[1.05] text-slate-900">
-                            {analyticsView === 'overview' ? 'Insights' : 'Activity'}
-                          </h1>
-                          <p className="text-[13px] text-slate-500">
-                            {analyticsView === 'overview'
-                              ? 'Cashflow rhythm, recurring bills, and allocation.'
-                              : `${entries.length} logged ${entries.length === 1 ? 'entry' : 'entries'} across ${accounts.length} ${accounts.length === 1 ? 'account' : 'accounts'}.`}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <div className="inline-flex items-center gap-0.5 p-1 bg-slate-200/70 rounded-full">
-                            <button
-                              type="button"
-                              onClick={() => setAnalyticsView('overview')}
-                              className={`ll-press px-4 h-8.5 text-xs font-medium rounded-full whitespace-nowrap cursor-pointer transition-colors ${
-                                analyticsView === 'overview'
-                                  ? 'bg-white text-slate-900 shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900'
-                              }`}
-                            >
-                              Overview
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setAnalyticsView('activity')}
-                              className={`ll-press px-4 h-8.5 text-xs font-medium rounded-full whitespace-nowrap cursor-pointer transition-colors ${
-                                analyticsView === 'activity'
-                                  ? 'bg-white text-slate-900 shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900'
-                              }`}
-                            >
-                              Activity
-                            </button>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => openForecast()}
-                            className="ll-press inline-flex items-center gap-1.5 px-3.5 h-10 text-xs font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-full hover:bg-[#FFE6D8] whitespace-nowrap cursor-pointer"
-                          >
-                            <Sparkles className="w-3.5 h-3.5" />
-                            Forecast
-                          </button>
-                        </div>
-                      </div>
-
-                      {analyticsView === 'overview' ? (
-                        <div key="analytics-overview" className="ll-view space-y-3.5">
-                          <Suspense fallback={<PanelSkeleton heightClass="h-64" />}>
-                            <CashflowInsightsCard
-                              accounts={accounts}
-                              entries={entries}
-                              currency={currency}
-                              selectedAccountId={selectedAccountId}
-                              activeBudget={activeBudget}
-                              activeBudgetProgress={activeBudgetProgress}
-                            />
-                          </Suspense>
-                          <Suspense fallback={<PanelSkeleton heightClass="h-64" />}>
-                            <AccountsDistributionCard
-                              accounts={accounts}
-                              currency={currency}
-                              selectedAccountId={selectedAccountId}
-                              onSelectAccount={setSelectedAccountId}
-                            />
-                          </Suspense>
-                          <Suspense fallback={<PanelSkeleton heightClass="h-52" />}>
-                            <WeeklyAnalyticsPanel
-                              scopedAccounts={weeklyScopeAccounts}
-                              entries={entries}
-                              currency={currency}
-                              scopeLabel={scopeLabel}
-                            />
-                          </Suspense>
-                          <Suspense fallback={<PanelSkeleton heightClass="h-60" />}>
-                            <ChartsPanel
-                              accounts={accounts}
-                              entries={entries}
-                              currency={currency}
-                              selectedAccountId={selectedAccountId}
-                              onSelectAccount={setSelectedAccountId}
-                            />
-                          </Suspense>
-                        </div>
-                      ) : (
-                        <div key="analytics-activity" className="ll-view space-y-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="inline-flex items-center gap-0.5 p-1 bg-slate-200/70 rounded-xl">
-                              <button
-                                type="button"
-                                onClick={() => setActivityView('entries')}
-                                className={`ll-press px-3 h-7.5 text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer transition-colors ${
-                                  activityView === 'entries'
-                                    ? 'bg-white text-slate-900 shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                              >
-                                Entries ({entries.length})
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setActivityView('budgets')}
-                                className={`ll-press px-3 h-7.5 text-xs font-medium rounded-lg whitespace-nowrap cursor-pointer transition-colors ${
-                                  activityView === 'budgets'
-                                    ? 'bg-white text-slate-900 shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                              >
-                                Budgets ({budgets.length})
-                              </button>
-                            </div>
-
-                            {activityView === 'entries' && (
-                              <button
-                                type="button"
-                                onClick={openAddBudget}
-                                className="ll-press inline-flex items-center gap-1.5 px-3 h-9 text-xs font-semibold text-[#C2410C] bg-[#FFF2EB] border border-[#FFD0B8] rounded-xl hover:bg-[#FFE6D8] whitespace-nowrap cursor-pointer"
-                              >
-                                <CalendarClock className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">Set time budget</span>
-                                <span className="sm:hidden">Budget</span>
-                              </button>
-                            )}
-                          </div>
-
-                          <div key={activityView} className="ll-view">
-                            {activityView === 'entries' ? (
-                              <Suspense fallback={<PanelSkeleton heightClass="h-72" />}>
-                                <LedgerTable
-                                  accounts={accounts}
-                                  entries={entries}
-                                  currency={currency}
-                                  selectedAccountId={selectedAccountId}
-                                  onEditEntry={openEditEntry}
-                                  onDeleteEntry={handleDeleteEntry}
-                                  onClearAccountFilter={clearAccountFilter}
-                                />
-                              </Suspense>
-                            ) : (
-                              <Suspense fallback={<PanelSkeleton heightClass="h-64" />}>
-                                <BudgetHistoryPanel
-                                  budgets={budgets}
-                                  accounts={accounts}
-                                  entries={entries}
-                                  currency={currency}
-                                  budgetBehavior={budgetBehavior}
-                                  onAddBudget={openAddBudget}
-                                  onEditBudget={openEditBudget}
-                                  onDuplicateBudget={(b) => void handleDuplicateBudget(b)}
-                                  onForecast={(b) => openForecast(b)}
-                                  onSetStatus={handleSetBudgetStatus}
-                                  onDeleteBudget={handleDeleteBudget}
-                                />
-                              </Suspense>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {activeTab === 'accounts' && (
-                    <Suspense fallback={<PanelSkeleton heightClass="h-64" />}>
-                      <ThresholdOverview
-                        accounts={accounts}
-                        entries={entries}
-                        currency={currency}
-                        selectedAccountId={selectedAccountId}
-                        onSelectAccount={setSelectedAccountId}
-                        onToggleInclude={handleToggleInclude}
-                        onLogPurchase={(id) => openLogPurchase(id)}
-                        onAdjustBalance={(acc) => setAdjustAccount(acc)}
-                        onEditAccount={openEditAccount}
-                        onDeleteAccount={handleDeleteAccount}
-                        onEditEntry={openEditEntry}
-                        onDeleteEntry={handleDeleteEntry}
-                        onTransfer={openTransfer}
-                      />
-                    </Suspense>
-                  )}
-                </>
-              )}
-            </main>
+              Dismiss
+            </button>
           </div>
         )}
 
-        {/* Home Screen Page Indicator Dots (when on Home) */}
-        {activeTab === 'home' && !dataLoading && (
-          <div className="hidden lg:flex fixed bottom-4 right-5 z-30 items-center gap-1.5 bg-white/90 backdrop-blur-xs border border-slate-200 rounded-full px-3 py-1.5 shadow-xs">
-            <button
-              type="button"
-              onClick={() => goToHomePage('main')}
-              className={`h-2 rounded-full transition-[width,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
-                homePage === 'main' ? 'w-5 bg-[#FF5500]' : 'w-2 bg-slate-300 hover:bg-slate-400'
-              }`}
-              aria-label="Home screen"
+        {/* Active View */}
+        <main className="flex-1 pb-[calc(92px+env(safe-area-inset-bottom))] lg:pb-12">
+          {showSettings ? (
+            <Suspense fallback={<PanelSkeleton heightClass="h-72" />}>
+              <SettingsPanel
+                currency={currency}
+                onChangeCurrency={handleCurrencyChange}
+                homeMode={homeMode}
+                onChangeHomeMode={setHomeMode}
+                themeMode={themeMode}
+                onChangeThemeMode={handleThemeModeChange}
+                budgetBehavior={budgetBehavior}
+                onChangeBudgetBehavior={handleBudgetBehaviorChange}
+                userDisplayName={user.displayName}
+                userEmail={user.email}
+                isGuest={user.isAnonymous}
+                onLinkGoogle={handleLinkGoogle}
+                onSignOut={handleSignOut}
+                onResetAllData={handleResetAllData}
+                accounts={accounts}
+                entries={entries}
+                budgets={budgets}
+                hideTotal={hideTotal}
+                onToggleHideTotal={toggleHideTotal}
+                onBack={() => setShowSettings(false)}
+              />
+            </Suspense>
+          ) : showBudgets ? (
+            <Suspense fallback={<PanelSkeleton heightClass="h-72" />}>
+              <BudgetsTimelineView
+                budgets={budgets}
+                accounts={accounts}
+                entries={entries}
+                currency={currency}
+                budgetBehavior={budgetBehavior}
+                hideTotal={hideTotal}
+                onBack={() => setShowBudgets(false)}
+                onAddBudget={openAddBudget}
+                onEditBudget={openEditBudget}
+                onDuplicateBudget={(b) => void handleDuplicateBudget(b)}
+                onForecast={(b) => openForecast(b)}
+                onSetStatus={handleSetBudgetStatus}
+                onDeleteBudget={handleDeleteBudget}
+              />
+            </Suspense>
+          ) : showCalendar ? (
+            <Suspense fallback={<PanelSkeleton heightClass="h-80" />}>
+              <CalendarView
+                accounts={accounts}
+                entries={entries}
+                currency={currency}
+                selectedAccountId={selectedAccountId}
+                hideTotal={hideTotal}
+                onBack={() => setShowCalendar(false)}
+                onLogForDate={(iso) => openLogPurchase(undefined, iso)}
+                onEditEntry={openEditEntry}
+              />
+            </Suspense>
+          ) : activeTab === 'home' ? (
+            <MarginHomeView
+              firstName={firstName}
+              userInitials={userInitials}
+              currency={coverCurrency}
+              summary={coverSummary}
+              includedCount={coverIncludedCount}
+              totalCount={coverTotalCount}
+              selectedAccount={selectedAccount}
+              activeBudget={activeBudget}
+              activeBudgetProgress={activeBudgetProgress}
+              coverActiveBudget={coverActiveBudget}
+              entries={entries}
+              accounts={accounts}
+              hideTotal={hideTotal}
+              onToggleHideTotal={toggleHideTotal}
+              onClearScope={clearAccountFilter}
+              homeMode={homeMode}
+              onToggleHomeMode={() => setHomeMode((m) => (m === 'split' ? 'expanded' : 'split'))}
+              onOpenSettings={openSettingsView}
+              onOpenCalendar={openCalendarView}
+              onSelectDate={(iso) => setSelectedCalendarDate(iso)}
+              onOpenQuickAction={openQuickComposer}
+              onOpenActivity={() => handleNavTabSelect('activity')}
+              onOpenBudgets={openBudgetsView}
+              onOpenAccounts={() => handleNavTabSelect('accounts')}
+              onOpenAccountDetail={(id) => {
+                void loadAccountDetailView();
+                setActiveTab('accounts');
+                setSelectedDetailAccountId(id);
+                window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+              }}
+              onOpenInsights={() => handleNavTabSelect('insights')}
+              onAddAccount={openAddAccount}
+              onAddBudget={openAddBudget}
+              onEditEntry={openEditEntry}
+              onSeedSample={handleSeedSample}
+              seeding={seeding}
             />
-            <button
-              type="button"
-              onClick={() => goToHomePage('calendar')}
-              className={`h-2 rounded-full transition-[width,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
-                homePage === 'calendar' ? 'w-5 bg-[#FF5500]' : 'w-2 bg-slate-300 hover:bg-slate-400'
-              }`}
-              aria-label="Calendar screen"
-            />
-          </div>
-        )}
+          ) : activeTab === 'insights' ? (
+            <Suspense fallback={<PanelSkeleton heightClass="h-80" />}>
+              <InsightsView
+                accounts={accounts}
+                entries={entries}
+                currency={currency}
+                selectedAccountId={selectedAccountId}
+                onSelectAccount={setSelectedAccountId}
+                activeBudget={activeBudget}
+                activeBudgetProgress={activeBudgetProgress}
+                onOpenForecast={() => openForecast()}
+                onOpenBudgets={openBudgetsView}
+              />
+            </Suspense>
+          ) : activeTab === 'accounts' ? (
+            dataLoading ? (
+              <PanelSkeleton heightClass="h-80" />
+            ) : detailAccount ? (
+              <Suspense fallback={<PanelSkeleton heightClass="h-80" />}>
+                <AccountDetailView
+                  account={detailAccount}
+                  entries={entries}
+                  currency={currency}
+                  canTransfer={accounts.length >= 2}
+                  hideTotal={hideTotal}
+                  onBack={() => setSelectedDetailAccountId(null)}
+                  onLogPurchase={(id) => openLogPurchase(id)}
+                  onLogIncome={(id) => openLogIncome(id)}
+                  onTransfer={(id) => openTransfer(id)}
+                  onAdjustBalance={(acc) => setAdjustAccount(acc)}
+                  onEditAccount={openEditAccount}
+                  onToggleInclude={(acc) => handleToggleInclude(acc.id, !isAccountIncluded(acc))}
+                  onDeleteAccount={handleDeleteAccount}
+                  onEditEntry={openEditEntry}
+                />
+              </Suspense>
+            ) : (
+              <Suspense fallback={<PanelSkeleton heightClass="h-80" />}>
+                <AccountsDeckView
+                  accounts={accounts}
+                  entries={entries}
+                  currency={currency}
+                  hideTotal={hideTotal}
+                  onSelectAccountDetail={(id) => {
+                    void loadAccountDetailView();
+                    setSelectedDetailAccountId(id);
+                    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+                  }}
+                  onAddAccount={openAddAccount}
+                />
+              </Suspense>
+            )
+          ) : (
+            <Suspense fallback={<PanelSkeleton heightClass="h-72" />}>
+              <ActivityLedgerView
+                accounts={accounts}
+                entries={entries}
+                currency={currency}
+                selectedAccountId={selectedAccountId}
+                hideTotal={hideTotal}
+                onSelectAccount={setSelectedAccountId}
+                onEditEntry={openEditEntry}
+                onDeleteEntry={handleDeleteEntry}
+                onOpenBudgets={openBudgetsView}
+              />
+            </Suspense>
+          )}
+        </main>
       </div>
 
-      {/* Floating Left-Thumb Quick Log + iOS Liquid-Glass Bottom Dock */}
-      <div className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[408px] flex items-center gap-2.5 touch-manipulation select-none">
-        {accounts.length > 0 && (
-          <button
-            type="button"
-            onClick={() => openLogPurchase()}
-            aria-label="Quick log entry"
-            title="Log entry"
-            className="ll-press ll-fab-log w-[58px] h-[58px] rounded-full text-white inline-flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <Plus className="w-6 h-6" strokeWidth={2.5} />
-          </button>
-        )}
-
-        <nav
-          aria-label="Primary navigation"
-          className="flex-1 min-w-0 rounded-full p-1 ll-glass-nav"
-        >
-          <div className="grid grid-cols-4 h-[52px] gap-0.5">
-            {navItems.map(({ id, label, Icon }) => {
-              const active = activeTab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  aria-current={active ? 'page' : undefined}
-                  onPointerDown={() => preloadNavTab(id)}
-                  onClick={(e) => handleNavTabSelect(id, e.currentTarget)}
-                  className={`group ll-nav-btn h-full w-full flex flex-col items-center justify-center rounded-full gap-0.5 cursor-pointer touch-manipulation select-none transition-[color,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    active
-                      ? 'll-glass-nav-active text-[#FF5500]'
-                      : 'text-slate-600 dark:text-slate-300/80 [@media(hover:hover)]:hover:text-slate-900 dark:[@media(hover:hover)]:hover:text-white'
+      {/* Mobile Unified Floating Bottom Nav (4 destinations + integrated central Quick Action +) */}
+      <nav
+        aria-label="Primary navigation"
+        className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[390px] rounded-full px-1.5 py-1 margin-dock-glass touch-manipulation select-none"
+      >
+        <div className="grid grid-cols-5 items-center h-[52px]">
+          {leftNav.map(({ id, label, Icon }) => {
+            const active = !showSettings && !showBudgets && !showCalendar && activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onPointerDown={() => preloadNavTab(id)}
+                onClick={() => handleNavTabSelect(id)}
+                className={`ll-nav-btn h-full w-full flex flex-col items-center justify-center rounded-full gap-0.5 cursor-pointer transition-colors duration-150 ${
+                  active
+                    ? 'text-[var(--ll-accent)]'
+                    : 'text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]'
+                }`}
+              >
+                <Icon className="w-[19px] h-[19px]" strokeWidth={active ? 2.25 : 1.75} />
+                <span
+                  className={`text-[10px] leading-none tracking-[-0.01em] whitespace-nowrap ${
+                    active ? 'font-semibold text-[var(--ll-text)]' : 'font-medium'
                   }`}
                 >
-                  <span className="pointer-events-none flex flex-col items-center justify-center gap-0.5 transition-transform duration-100 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-active:scale-92">
-                    <Icon
-                      className={`relative z-10 w-[19px] h-[19px] transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                        active ? 'll-nav-icon-active' : 'scale-100'
-                      }`}
-                      strokeWidth={active ? 2.25 : 1.75}
-                    />
-                    <span
-                      className={`relative z-10 text-[10px] leading-none tracking-tight ${
-                        active ? 'font-semibold text-[#C2410C]' : 'font-medium'
-                      }`}
-                    >
-                      {label}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      </div>
+                  {label}
+                </span>
+              </button>
+            );
+          })}
 
-      {/* Modals / Mobile Bottom Sheets (mounted & loaded lazily only when opened) */}
-      {accountsPopupOpen && (
+          {/* Integrated Central Quick Action + Control */}
+          <div className="flex items-center justify-center">
+            <button
+              type="button"
+              onClick={openQuickComposer}
+              aria-label="Record new transaction"
+              className="ll-press margin-fab w-[46px] h-[46px] rounded-full inline-flex items-center justify-center cursor-pointer"
+            >
+              <Plus className="w-5 h-5" strokeWidth={2.5} />
+            </button>
+          </div>
+
+          {rightNav.map(({ id, label, Icon }) => {
+            const active = !showSettings && !showBudgets && !showCalendar && activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onPointerDown={() => preloadNavTab(id)}
+                onClick={() => handleNavTabSelect(id)}
+                className={`ll-nav-btn h-full w-full flex flex-col items-center justify-center rounded-full gap-0.5 cursor-pointer transition-colors duration-150 ${
+                  active
+                    ? 'text-[var(--ll-accent)]'
+                    : 'text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]'
+                }`}
+              >
+                <Icon className="w-[19px] h-[19px]" strokeWidth={active ? 2.25 : 1.75} />
+                <span
+                  className={`text-[10px] leading-none tracking-[-0.01em] whitespace-nowrap ${
+                    active ? 'font-semibold text-[var(--ll-text)]' : 'font-medium'
+                  }`}
+                >
+                  {label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Quick Action Bottom Sheet */}
+      {quickActionOpen && (
         <Suspense fallback={null}>
-          <AccountsPopupModal
-            open={accountsPopupOpen}
-            initialAccountId={accountsPopupInitialId}
-            accounts={accounts}
-            entries={entries}
-            currency={currency}
-            selectedAccountId={selectedAccountId}
-            onClose={() => setAccountsPopupOpen(false)}
-            onSelectScope={setSelectedAccountId}
-            onToggleInclude={handleToggleInclude}
-            onLogPurchase={(id) => openLogPurchase(id)}
-            onAdjustBalance={(acc) => setAdjustAccount(acc)}
-            onEditAccount={openEditAccount}
-            onDeleteAccount={handleDeleteAccount}
+          <QuickActionSheet
+            open={quickActionOpen}
+            accountCount={accounts.length}
+            onClose={() => setQuickActionOpen(false)}
             onAddAccount={openAddAccount}
+            onSelectAction={(kind) => {
+              if (kind === 'balance') {
+                const target =
+                  (selectedAccountId !== 'all'
+                    ? accounts.find((a) => a.id === selectedAccountId)
+                    : null) ??
+                  (selectedDetailAccountId
+                    ? accounts.find((a) => a.id === selectedDetailAccountId)
+                    : null) ??
+                  accounts[0];
+                if (target) {
+                  setAdjustAccount(target);
+                }
+                return;
+              }
+              openLogWithKind(kind);
+            }}
           />
         </Suspense>
       )}
+
+      {/* Lazy Modals / Bottom Sheets */}
 
       {accountModalOpen && (
         <Suspense fallback={null}>
@@ -3401,51 +1692,6 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             onDeleteEntry={handleDeleteEntry}
           />
         </Suspense>
-      )}
-
-      {/* Non-blocking Saved Toast with Undo + Log Another */}
-      {lastSavedToast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="ll-toast fixed bottom-[calc(76px+env(safe-area-inset-bottom))] lg:bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-24px)] max-w-sm bg-slate-900 text-white rounded-xl px-3.5 py-2 shadow-lg flex items-center justify-between gap-2.5"
-        >
-          <div className="min-w-0 text-[11px]">
-            <p className="font-semibold truncate">
-              Saved{' '}
-              <span
-                className={`font-mono tabular-nums ${
-                  lastSavedToast.amount < 0 ? 'text-[#FF8C52]' : 'text-emerald-400'
-                }`}
-              >
-                {formatMoney(lastSavedToast.amount, currency, { signed: true })}
-              </span>
-            </p>
-            <p className="text-slate-300 truncate">
-              {lastSavedToast.note || lastSavedToast.category}
-            </p>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => void handleUndoLastSaved()}
-              className="px-2 h-7 text-[11px] font-semibold text-slate-200 hover:bg-white/10 rounded-md transition-colors cursor-pointer"
-            >
-              Undo
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const lastAcc = lastSavedToast.accountId;
-                setLastSavedToast(null);
-                openLogPurchase(lastAcc);
-              }}
-              className="px-2 h-7 text-[11px] font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] rounded-md transition-colors whitespace-nowrap cursor-pointer"
-            >
-              + Another
-            </button>
-          </div>
-        </div>
       )}
 
       {budgetModalOpen && (
@@ -3518,6 +1764,52 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
           />
         </Suspense>
       )}
+
+      {/* Non-blocking Saved Toast with Undo */}
+      {lastSavedToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="ll-toast fixed bottom-[calc(76px+env(safe-area-inset-bottom))] lg:bottom-5 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-24px)] max-w-sm rounded-2xl bg-[var(--ll-text)] text-[var(--ll-bg)] px-4 py-2.5 shadow-xl flex items-center justify-between gap-3"
+        >
+          <div className="min-w-0 text-[12px]">
+            <p className="font-semibold truncate">
+              Saved{' '}
+              <span
+                className={`font-mono tabular-nums ${
+                  lastSavedToast.amount < 0 ? 'text-[#C8F169]' : 'text-[#27C879]'
+                }`}
+              >
+                {formatMoney(lastSavedToast.amount, currency, { signed: true })}
+              </span>
+            </p>
+            <p className="opacity-75 truncate">
+              {lastSavedToast.note || lastSavedToast.category}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleUndoLastSaved()}
+              className="px-2.5 h-8 text-[11.5px] font-semibold hover:opacity-80 rounded-lg cursor-pointer"
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const lastAcc = lastSavedToast.accountId;
+                setLastSavedToast(null);
+                openLogPurchase(lastAcc);
+              }}
+              className="px-2.5 h-8 text-[11.5px] font-bold text-[#10120F] bg-[#C8F169] hover:bg-[#B9F45A] rounded-lg whitespace-nowrap cursor-pointer"
+            >
+              + Another
+            </button>
+          </div>
+        </div>
+      )}
+
       <OfflineIndicator />
     </div>
   );

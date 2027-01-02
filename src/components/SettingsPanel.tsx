@@ -1,5 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { AlertTriangle, CheckCircle2, Download, FileJson, LogOut, Moon, Sun, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  FileJson,
+  LogOut,
+  Moon,
+  Sun,
+  Trash2,
+} from 'lucide-react';
 import {
   CURRENCIES,
   type Account,
@@ -45,6 +55,7 @@ interface SettingsPanelProps {
   budgets?: TimeBudget[];
   hideTotal?: boolean;
   onToggleHideTotal?: () => void;
+  onBack?: () => void;
 }
 
 export function SettingsPanel({
@@ -67,6 +78,7 @@ export function SettingsPanel({
   budgets = [],
   hideTotal = false,
   onToggleHideTotal,
+  onBack,
 }: SettingsPanelProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [emailInput, setEmailInput] = useState('');
@@ -78,7 +90,8 @@ export function SettingsPanel({
 
   const expectedToken = isGuest ? 'reset' : (userEmail ?? '').trim().toLowerCase();
   const displayConfirmToken = isGuest ? 'RESET' : (userEmail ?? '');
-  const matchesConfirm = expectedToken.length > 0 && emailInput.trim().toLowerCase() === expectedToken;
+  const matchesConfirm =
+    expectedToken.length > 0 && emailInput.trim().toLowerCase() === expectedToken;
 
   const handleLinkClick = async () => {
     if (linking) return;
@@ -91,20 +104,6 @@ export function SettingsPanel({
     } finally {
       setLinking(false);
     }
-  };
-
-  const handleOpenConfirm = () => {
-    setConfirmOpen(true);
-    setEmailInput('');
-    setResetError(null);
-    setResetDone(false);
-  };
-
-  const handleCloseConfirm = () => {
-    if (resetting) return;
-    setConfirmOpen(false);
-    setEmailInput('');
-    setResetError(null);
   };
 
   const handleConfirmReset = async (e: FormEvent) => {
@@ -124,44 +123,95 @@ export function SettingsPanel({
     }
   };
 
+  const initials = (userDisplayName || userEmail || 'M')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((s) => s[0])
+    .join('')
+    .toUpperCase();
+
   return (
-    <div className="space-y-6 max-w-2xl">
-      {/* Preferences Group */}
-      <div className="space-y-2">
-        <h2 className="px-3 text-xs font-medium text-slate-500 uppercase tracking-wider">
-          Preferences
-        </h2>
-        <section className="bg-white border border-slate-200/80 rounded-3xl divide-y divide-slate-100 overflow-hidden">
-          <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <label
-                htmlFor="settings-currency-select"
-                className="block text-[15px] font-medium text-slate-900"
-              >
-                Display currency
-              </label>
-              <p className="text-xs text-slate-500 mt-0.5">Applied across all totals and charts.</p>
-            </div>
-            <select
-              id="settings-currency-select"
-              value={currency}
-              onChange={(e) => void onChangeCurrency(e.target.value as CurrencyCode)}
-              className="w-full sm:w-60 px-3.5 h-11 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#FF5500]/25 focus:border-[#FF5500]"
+    <div className="ll-view max-w-3xl mx-auto px-5 sm:px-8 pt-5 sm:pt-9 pb-14 space-y-10">
+      {onBack && (
+        <button
+          type="button"
+          onClick={onBack}
+          className="ll-press inline-flex items-center gap-2 text-[13.5px] font-medium text-[var(--ll-text-secondary)] hover:text-[var(--ll-text)] cursor-pointer min-h-[44px]"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back</span>
+        </button>
+      )}
+
+      {/* Header + Account Identity */}
+      <header className="space-y-6">
+        <div>
+          <p className="text-[12.5px] text-[var(--ll-text-muted)]">Preferences & account</p>
+          <h1 className="margin-headline text-[36px] sm:text-[48px] font-medium leading-[1.04] text-[var(--ll-text)] mt-1">
+            Settings
+          </h1>
+        </div>
+
+        <div className="py-5 border-t border-b border-[var(--ll-border-soft)] flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <span
+              className="w-12 h-12 rounded-full bg-[var(--ll-text)] text-[var(--ll-bg)] inline-flex items-center justify-center font-editorial text-[18px] font-medium shrink-0"
+              aria-hidden="true"
             >
-              {CURRENCIES.map((code) => (
-                <option key={code} value={code}>
-                  {CURRENCY_LABELS[code]}
-                </option>
-              ))}
-            </select>
+              {initials}
+            </span>
+            <div className="min-w-0">
+              <p className="text-[16px] font-semibold text-[var(--ll-text)] truncate">
+                {isGuest ? 'Guest session' : userDisplayName || 'Signed in with Google'}
+              </p>
+              <p className="text-[13px] text-[var(--ll-text-muted)] truncate mt-0.5">
+                {isGuest ? 'Link Google to sync across devices' : userEmail}
+              </p>
+            </div>
           </div>
 
-          <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 shrink-0">
+            {isGuest && (
+              <button
+                type="button"
+                disabled={linking}
+                onClick={() => void handleLinkClick()}
+                className="ll-press px-4 h-9.5 rounded-full bg-[var(--ll-accent)] hover:bg-[var(--ll-accent-hover)] text-white text-[12.5px] font-semibold disabled:opacity-60 cursor-pointer whitespace-nowrap"
+              >
+                {linking ? 'Linking...' : 'Link Google'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void onSignOut()}
+              className="ll-press inline-flex items-center gap-1.5 px-4 h-9.5 rounded-full border border-[var(--ll-border)] text-[12.5px] font-medium text-[var(--ll-text)] hover:bg-[var(--ll-surface-alt)] cursor-pointer whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign out
+            </button>
+          </div>
+          {linkError && (
+            <p className="w-full text-[12.5px] font-medium text-[var(--ll-negative)]">{linkError}</p>
+          )}
+        </div>
+      </header>
+
+      {/* Display & Appearance */}
+      <section className="space-y-2">
+        <h2 className="font-editorial text-[20px] font-medium text-[var(--ll-text)] pb-2">
+          Display
+        </h2>
+
+        <div className="border-t border-[var(--ll-border-soft)] divide-y divide-[var(--ll-border-soft)]">
+          <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="text-[15px] font-medium text-slate-900">Appearance</p>
-              <p className="text-xs text-slate-500 mt-0.5">Porcelain light, obsidian dark, or AMOLED.</p>
+              <p className="text-[15px] font-medium text-[var(--ll-text)]">Appearance</p>
+              <p className="text-[12.5px] text-[var(--ll-text-muted)] mt-0.5">
+                Porcelain light, warm obsidian dark, or true black AMOLED.
+              </p>
             </div>
-            <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-full sm:w-64">
+            <div className="flex items-center gap-0.5 p-1 bg-[var(--ll-surface-alt)] rounded-full sm:w-64">
               {(
                 [
                   { id: 'light', label: 'Light', Icon: Sun },
@@ -175,13 +225,13 @@ export function SettingsPanel({
                     key={id}
                     type="button"
                     onClick={() => onChangeThemeMode(id)}
-                    className={`ll-press flex-1 h-9 px-2.5 inline-flex items-center justify-center gap-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`ll-press flex-1 h-9 px-2 inline-flex items-center justify-center gap-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                       active
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-[var(--ll-surface)] text-[var(--ll-text)] shadow-xs'
+                        : 'text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]'
                     }`}
                   >
-                    <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#FF5500]' : ''}`} />
+                    <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[var(--ll-accent)]' : ''}`} />
                     {label}
                   </button>
                 );
@@ -189,33 +239,61 @@ export function SettingsPanel({
             </div>
           </div>
 
-          <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="text-[14px] font-medium text-slate-900">Home layout</p>
-              <p className="text-xs text-slate-500">Open on the cover or straight to summary.</p>
+              <label
+                htmlFor="settings-currency-select"
+                className="block text-[15px] font-medium text-[var(--ll-text)]"
+              >
+                Currency
+              </label>
+              <p className="text-[12.5px] text-[var(--ll-text-muted)] mt-0.5">
+                Used for all balances, charts, and exports.
+              </p>
             </div>
-            <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-xl sm:w-56">
+            <select
+              id="settings-currency-select"
+              value={currency}
+              onChange={(e) => void onChangeCurrency(e.target.value as CurrencyCode)}
+              className="w-full sm:w-64 h-11 px-3.5 rounded-full bg-[var(--ll-surface)] border border-[var(--ll-border)] text-[13px] font-medium text-[var(--ll-text)] focus:outline-none focus:border-[var(--ll-accent)] cursor-pointer"
+            >
+              {CURRENCIES.map((code) => (
+                <option key={code} value={code}>
+                  {CURRENCY_LABELS[code]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-[15px] font-medium text-[var(--ll-text)]">Home journal</p>
+              <p className="text-[12.5px] text-[var(--ll-text-muted)] mt-0.5">
+                Include the active budget timeline or keep Home minimal.
+              </p>
+            </div>
+            <div className="flex items-center gap-0.5 p-1 bg-[var(--ll-surface-alt)] rounded-full sm:w-56">
               <button
                 type="button"
                 onClick={() => onChangeHomeMode('split')}
-                className={`flex-1 h-8.5 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                className={`flex-1 h-9 px-3 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                   homeMode === 'split'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[var(--ll-surface)] text-[var(--ll-text)] shadow-xs'
+                    : 'text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]'
                 }`}
               >
-                Cover
+                Full journal
               </button>
               <button
                 type="button"
                 onClick={() => onChangeHomeMode('expanded')}
-                className={`flex-1 h-8.5 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                className={`flex-1 h-9 px-3 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                   homeMode === 'expanded'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[var(--ll-surface)] text-[var(--ll-text)] shadow-xs'
+                    : 'text-[var(--ll-text-muted)] hover:text-[var(--ll-text)]'
                 }`}
               >
-                Dashboard
+                Focused
               </button>
             </div>
           </div>
@@ -226,17 +304,17 @@ export function SettingsPanel({
               role="switch"
               aria-checked={hideTotal}
               onClick={onToggleHideTotal}
-              className="w-full px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-4 text-left hover:bg-slate-50/60 transition-colors cursor-pointer"
+              className="w-full py-4 min-h-[60px] flex items-center justify-between gap-4 text-left cursor-pointer"
             >
-              <div className="min-w-0">
-                <p className="text-[14px] font-medium text-slate-900">Hide balances</p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Mask your main home balance when in public.
+              <div>
+                <p className="text-[15px] font-medium text-[var(--ll-text)]">Privacy mode</p>
+                <p className="text-[12.5px] text-[var(--ll-text-muted)] mt-0.5">
+                  Mask balances across screens when in public.
                 </p>
               </div>
               <span
                 className={`w-[46px] h-[28px] rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
-                  hideTotal ? 'bg-[#FF5500] justify-end' : 'bg-slate-300 justify-start'
+                  hideTotal ? 'bg-[var(--ll-accent)] justify-end' : 'bg-[var(--ll-muted-bg)] justify-start'
                 }`}
                 aria-hidden="true"
               >
@@ -244,15 +322,15 @@ export function SettingsPanel({
               </span>
             </button>
           )}
-        </section>
-      </div>
+        </div>
+      </section>
 
-      {/* Budget Rules Group */}
-      <div className="space-y-1.5">
-        <h2 className="px-3 text-xs font-medium text-slate-500 uppercase tracking-wider">
-          Budget Rules
+      {/* Budget Rules */}
+      <section className="space-y-2">
+        <h2 className="font-editorial text-[20px] font-medium text-[var(--ll-text)] pb-2">
+          Budget rules
         </h2>
-        <section className="bg-white border border-slate-200/80 rounded-2xl divide-y divide-slate-100 overflow-hidden">
+        <div className="border-t border-[var(--ll-border-soft)] divide-y divide-[var(--ll-border-soft)]">
           <button
             type="button"
             role="switch"
@@ -263,17 +341,21 @@ export function SettingsPanel({
                 incomeRestoresBudget: !budgetBehavior.incomeRestoresBudget,
               })
             }
-            className="w-full px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-4 text-left hover:bg-slate-50/60 transition-colors cursor-pointer"
+            className="w-full py-4 min-h-[60px] flex items-center justify-between gap-4 text-left cursor-pointer"
           >
-            <div className="min-w-0">
-              <p className="text-[14px] font-medium text-slate-900">Received income restores budget</p>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Income offsets spent budget back up to its limit.
+            <div>
+              <p className="text-[15px] font-medium text-[var(--ll-text)]">
+                Income restores budget
+              </p>
+              <p className="text-[12.5px] text-[var(--ll-text-muted)] mt-0.5">
+                Received income offsets spending back up to the budget limit.
               </p>
             </div>
             <span
               className={`w-[46px] h-[28px] rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
-                budgetBehavior.incomeRestoresBudget ? 'bg-[#FF5500] justify-end' : 'bg-slate-300 justify-start'
+                budgetBehavior.incomeRestoresBudget
+                  ? 'bg-[var(--ll-accent)] justify-end'
+                  : 'bg-[var(--ll-muted-bg)] justify-start'
               }`}
               aria-hidden="true"
             >
@@ -291,89 +373,50 @@ export function SettingsPanel({
                 adjustmentsAffectBudget: !budgetBehavior.adjustmentsAffectBudget,
               })
             }
-            className="w-full px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-4 text-left hover:bg-slate-50/60 transition-colors cursor-pointer"
+            className="w-full py-4 min-h-[60px] flex items-center justify-between gap-4 text-left cursor-pointer"
           >
-            <div className="min-w-0">
-              <p className="text-[14px] font-medium text-slate-900">Adjustments affect budget</p>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Keep off to adjust balances without shifting budget remaining.
+            <div>
+              <p className="text-[15px] font-medium text-[var(--ll-text)]">
+                Balance adjustments affect budget
+              </p>
+              <p className="text-[12.5px] text-[var(--ll-text-muted)] mt-0.5">
+                Leave off to reconcile balances without shifting remaining budget.
               </p>
             </div>
             <span
               className={`w-[46px] h-[28px] rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
-                budgetBehavior.adjustmentsAffectBudget ? 'bg-[#FF5500] justify-end' : 'bg-slate-300 justify-start'
+                budgetBehavior.adjustmentsAffectBudget
+                  ? 'bg-[var(--ll-accent)] justify-end'
+                  : 'bg-[var(--ll-muted-bg)] justify-start'
               }`}
               aria-hidden="true"
             >
               <span className="w-6 h-6 rounded-full bg-white shadow-sm" />
             </span>
           </button>
-        </section>
-      </div>
+        </div>
+      </section>
 
-      {/* App & Account Group */}
-      <div className="space-y-1.5">
-        <h2 className="px-3 text-xs font-medium text-slate-500 uppercase tracking-wider">
-          Account & App
+      {/* Data & App */}
+      <section className="space-y-2">
+        <h2 className="font-editorial text-[20px] font-medium text-[var(--ll-text)] pb-2">
+          Data & app
         </h2>
-        <section className="bg-white border border-slate-200/80 rounded-2xl divide-y divide-slate-100 overflow-hidden">
-          <div className="px-4 py-3.5 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[14px] font-medium text-slate-900">Install App</p>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Add to your Home Screen for instant access.
+        <div className="border-t border-[var(--ll-border-soft)] divide-y divide-[var(--ll-border-soft)]">
+          <div className="py-4 flex items-center justify-between gap-4">
+            <div>
+              <p className="text-[15px] font-medium text-[var(--ll-text)]">Install app</p>
+              <p className="text-[12.5px] text-[var(--ll-text-muted)] mt-0.5">
+                Add MARGIN to your Home Screen for quick access.
               </p>
             </div>
             <PWAInstallButton variant="settings" />
           </div>
 
-          <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[14px] font-medium text-slate-900 truncate">
-                {isGuest ? 'Guest session' : userDisplayName || 'Signed in with Google'}
-              </p>
-              <p className="text-xs text-slate-500 truncate mt-0.5">
-                {isGuest ? 'Link Google to sync across devices' : userEmail}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {isGuest && (
-                <button
-                  type="button"
-                  disabled={linking}
-                  onClick={() => void handleLinkClick()}
-                  className="inline-flex items-center justify-center px-3.5 h-9 text-xs font-semibold text-white bg-[#FF5500] rounded-full hover:bg-[#E64D00] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  {linking ? 'Linking...' : 'Link Google'}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => void onSignOut()}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 text-xs font-medium text-slate-700 bg-slate-100 rounded-full hover:bg-slate-200/70 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                Sign out
-              </button>
-            </div>
-          </div>
-          {linkError && (
-            <p className="px-4 py-2 text-xs font-medium text-red-700">{linkError}</p>
-          )}
-        </section>
-      </div>
-
-      {/* Data Group */}
-      <div className="space-y-1.5">
-        <h2 className="px-3 text-xs font-medium text-slate-500 uppercase tracking-wider">
-          Data
-        </h2>
-        <section className="bg-white border border-slate-200/80 rounded-2xl divide-y divide-slate-100 overflow-hidden">
-          <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[14px] font-medium text-slate-900">Export & Backup</p>
-              <p className="text-xs text-slate-500 mt-0.5">
+          <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-[15px] font-medium text-[var(--ll-text)]">Export & backup</p>
+              <p className="text-[12.5px] text-[var(--ll-text-muted)] mt-0.5">
                 {accounts.length} {accounts.length === 1 ? 'account' : 'accounts'} · {entries.length}{' '}
                 {entries.length === 1 ? 'entry' : 'entries'} · {budgets.length}{' '}
                 {budgets.length === 1 ? 'budget' : 'budgets'}
@@ -384,112 +427,104 @@ export function SettingsPanel({
                 type="button"
                 disabled={entries.length === 0}
                 onClick={() => exportEntriesToCsv(entries, accounts, currency, 'all-activity')}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 text-xs font-medium text-slate-800 bg-slate-100 rounded-full hover:bg-slate-200/70 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer"
+                className="ll-press inline-flex items-center gap-1.5 px-4 h-9.5 rounded-full border border-[var(--ll-border)] text-[12.5px] font-medium text-[var(--ll-text)] hover:bg-[var(--ll-surface-alt)] disabled:opacity-40 cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
-                CSV
+                Export CSV
               </button>
               <button
                 type="button"
                 disabled={accounts.length === 0 && entries.length === 0 && budgets.length === 0}
                 onClick={() => exportBackupJson(accounts, entries, budgets, currency)}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 text-xs font-medium text-slate-800 bg-slate-100 rounded-full hover:bg-slate-200/70 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer"
+                className="ll-press inline-flex items-center gap-1.5 px-4 h-9.5 rounded-full border border-[var(--ll-border)] text-[12.5px] font-medium text-[var(--ll-text)] hover:bg-[var(--ll-surface-alt)] disabled:opacity-40 cursor-pointer whitespace-nowrap"
               >
                 <FileJson className="w-3.5 h-3.5" />
                 Backup JSON
               </button>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div className="p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[14px] font-medium text-red-700">Reset all data</p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Permanently delete all accounts, entries, and budget history.
-                </p>
+      {/* Separated Danger Zone */}
+      <section className="pt-4 border-t border-[var(--ll-negative)]/25 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-[15px] font-semibold text-[var(--ll-negative)]">Reset all data</p>
+            <p className="text-[12.5px] text-[var(--ll-text-muted)] mt-0.5">
+              Permanently remove all accounts, transactions, and budget history.
+            </p>
+          </div>
+          {!confirmOpen && (
+            <button
+              type="button"
+              disabled={!expectedToken}
+              onClick={() => {
+                setConfirmOpen(true);
+                setEmailInput('');
+                setResetError(null);
+                setResetDone(false);
+              }}
+              className="ll-press inline-flex items-center justify-center gap-1.5 px-4 h-9.5 rounded-full bg-[var(--ll-negative-soft)] text-[var(--ll-negative)] text-[12.5px] font-semibold hover:opacity-85 disabled:opacity-45 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Reset all
+            </button>
+          )}
+        </div>
+
+        {resetDone && !confirmOpen && (
+          <p className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ll-positive)]">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            All accounts, entries, and budgets have been cleared.
+          </p>
+        )}
+
+        {confirmOpen && (
+          <form onSubmit={handleConfirmReset} className="space-y-3 max-w-md">
+            <div className="flex items-start gap-2.5 text-[12.5px] text-[var(--ll-negative)]">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <p>
+                Type <span className="font-mono font-semibold">{displayConfirmToken}</span> to permanently delete all of your data.
+              </p>
             </div>
-
-            {!confirmOpen && (
+            <input
+              id="reset-email-confirm"
+              type={isGuest ? 'text' : 'email'}
+              autoComplete="off"
+              autoFocus
+              placeholder={isGuest ? 'RESET' : userEmail ?? 'Enter your email'}
+              value={emailInput}
+              onChange={(e) => {
+                setEmailInput(e.target.value);
+                setResetError(null);
+              }}
+              className="w-full px-4 h-11 rounded-full bg-[var(--ll-surface)] border border-[var(--ll-border)] text-[13px] text-[var(--ll-text)] focus:outline-none focus:border-[var(--ll-negative)]"
+            />
+            {resetError && <p className="text-[12px] text-[var(--ll-negative)]">{resetError}</p>}
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={!matchesConfirm || resetting}
+                className="px-4 h-9.5 rounded-full bg-[var(--ll-negative-bar)] text-white text-[12.5px] font-semibold disabled:opacity-45 cursor-pointer"
+              >
+                {resetting ? 'Resetting...' : 'Delete everything'}
+              </button>
               <button
                 type="button"
-                disabled={!expectedToken}
-                onClick={handleOpenConfirm}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 text-xs font-semibold text-red-700 bg-red-50 rounded-full hover:bg-red-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                disabled={resetting}
+                onClick={() => {
+                  setConfirmOpen(false);
+                  setEmailInput('');
+                }}
+                className="px-4 h-9.5 rounded-full bg-[var(--ll-surface-alt)] text-[var(--ll-text)] text-[12.5px] font-medium cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                Reset all
+                Cancel
               </button>
-            )}
-          </div>
-
-          {resetDone && !confirmOpen && (
-            <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              All accounts, entries, and budgets have been cleared.
-            </p>
-          )}
-
-          {confirmOpen && (
-            <form
-              onSubmit={handleConfirmReset}
-              className="pt-3 border-t border-slate-100 space-y-2.5"
-            >
-              <div className="flex items-start gap-2 bg-red-50 rounded-xl px-3 py-2.5">
-                <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
-                <p className="text-xs text-red-800 leading-snug">
-                  Type <span className="font-mono font-semibold break-all">{displayConfirmToken}</span>{' '}
-                  to confirm wiping all of your data.
-                </p>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="reset-email-confirm"
-                  className="block text-xs font-medium text-slate-700 mb-1"
-                >
-                  {isGuest ? 'Type RESET to confirm' : 'Confirm your email'}
-                </label>
-                <input
-                  id="reset-email-confirm"
-                  type={isGuest ? 'text' : 'email'}
-                  autoComplete="off"
-                  autoFocus
-                  placeholder={isGuest ? 'RESET' : userEmail ?? 'Enter your email'}
-                  value={emailInput}
-                  onChange={(e) => {
-                    setEmailInput(e.target.value);
-                    setResetError(null);
-                  }}
-                  className="w-full px-3 h-10 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-600/20 focus:border-red-600"
-                />
-              </div>
-
-              {resetError && <p className="text-xs font-medium text-red-700">{resetError}</p>}
-
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  disabled={resetting}
-                  onClick={handleCloseConfirm}
-                  className="px-4 h-9 text-xs font-medium text-slate-700 bg-slate-100 rounded-full hover:bg-slate-200/70 disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={!matchesConfirm || resetting}
-                  className="inline-flex items-center gap-1.5 px-4 h-9 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-red-300 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  {resetting ? 'Resetting...' : 'Delete everything'}
-                </button>
-              </div>
-            </form>
-          )}
-          </div>
-        </section>
-      </div>
+            </div>
+          </form>
+        )}
+      </section>
     </div>
   );
 }

@@ -376,7 +376,7 @@ export function ForecastModal({
           </div>
 
           {/* Interactive multi-select calendar */}
-          <div className="ll-glass-orange rounded-xl p-2.5 text-white">
+          <div className="rounded-2xl p-3 text-white" style={{ backgroundColor: 'var(--ll-accent)' }}>
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-1.5 min-w-0">
                 <CalendarDays className="w-3.5 h-3.5 text-white shrink-0" />
@@ -455,13 +455,16 @@ export function ForecastModal({
           </div>
         </div>
 
-        <div className="px-3.5 py-2.5 border-t border-slate-100 shrink-0 bg-white">
+        <div className="px-3.5 py-2.5 border-t border-[var(--ll-border-soft)] shrink-0 bg-[var(--ll-surface)] space-y-2">
+          <p className="text-[10.5px] text-[var(--ll-text-muted)] text-center leading-snug">
+            Forecasts are estimates based on your selected numbers and are not guaranteed outcomes.
+          </p>
           <button
             type="button"
             onClick={onClose}
-            className="w-full h-9 text-xs font-semibold text-white bg-[#FF5500] hover:bg-[#E64D00] rounded-lg transition-colors cursor-pointer"
+            className="w-full h-10 text-xs font-semibold text-white bg-[var(--ll-accent)] hover:bg-[var(--ll-accent-hover)] rounded-xl transition-colors cursor-pointer"
           >
-            Confirm
+            Done
           </button>
         </div>
       </div>

@@ -35,8 +35,8 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
     variant === 'cover'
       ? 'inline-flex items-center gap-1 px-2.5 h-8 text-xs font-semibold text-white bg-white/15 border border-white/25 rounded-lg hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer'
       : variant === 'header'
-        ? 'inline-flex items-center gap-1 px-2 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer'
-        : 'inline-flex items-center justify-center gap-1.5 px-3 h-8 text-xs font-semibold text-white bg-[#FF5500] rounded-lg hover:bg-[#E64D00] transition-colors whitespace-nowrap shrink-0 cursor-pointer';
+        ? 'inline-flex items-center gap-1 px-2.5 h-8 text-[11.5px] font-medium text-[var(--ll-text)] bg-[var(--ll-surface)] border border-[var(--ll-border)] rounded-full hover:bg-[var(--ll-surface-alt)] transition-colors whitespace-nowrap shrink-0 cursor-pointer'
+        : 'inline-flex items-center justify-center gap-1.5 px-3.5 h-9 text-xs font-semibold text-white bg-[var(--ll-accent)] rounded-full hover:bg-[var(--ll-accent-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer';
 
   const label = isInstallable
     ? 'Install app'
@@ -70,7 +70,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
               <div className="flex items-center gap-1.5">
                 <Smartphone className="w-4 h-4 text-[#FF5500] shrink-0" />
                 <h3 id="pwa-install-title" className="text-sm font-semibold text-slate-900">
-                  Install Ledgerline App
+                  Install MARGIN
                 </h3>
               </div>
             </div>
@@ -107,8 +107,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
                       3
                     </span>
                     <span>
-                      Tap <strong>Add</strong> — Ledgerline opens full-screen from your Home
-                      Screen like a native iOS app.
+                      Tap <strong>Add</strong> — MARGIN opens full-screen from your Home Screen like a native iOS app.
                     </span>
                   </li>
                 </ol>
@@ -116,7 +115,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
                 <div className="space-y-2">
                   <p>
                     Use your browser’s install icon in the address bar (Chrome / Edge), or open the
-                    browser menu and select <strong>Install Ledgerline</strong> /{' '}
+                    browser menu and select <strong>Install MARGIN</strong> /{' '}
                     <strong>Add to Home screen</strong>.
                   </p>
                   <p className="text-[11px] text-slate-500">
@@ -150,10 +149,9 @@ export function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-[calc(54px+env(safe-area-inset-bottom))] lg:bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-[11px] font-medium text-white shadow-lg"
+      className="fixed bottom-[calc(86px+env(safe-area-inset-bottom))] lg:bottom-4 left-4 z-50 flex items-center gap-2 rounded-full bg-[var(--ll-text)] px-3.5 py-2 text-[11.5px] font-medium text-[var(--ll-bg)] shadow-lg"
     >
-      <span className="h-2 w-2 rounded-full bg-[#FF5500] animate-pulse" />
-      Offline mode · Cached view
+      Offline · Showing saved view
     </div>
   );
 }
