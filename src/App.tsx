@@ -683,6 +683,11 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const isHomeViewportVisible = activeTab === 'home' && (!dataLoading || cachedSummary !== null);
 
   useLayoutEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && meta.getAttribute('content') !== '#FF5500') {
+      meta.setAttribute('content', '#FF5500');
+    }
+
     if (!isHomeViewportVisible) {
       wasShowingViewportRef.current = false;
       logoMetricsRef.current = null;
@@ -693,6 +698,9 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       return;
     }
 
+    if (window.scrollY !== 0) {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
     measureLogoPositions();
 
     const h = getViewportHeight();
@@ -2016,14 +2024,20 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
   return (
     <div
-      className={`bg-[#F6F7F9] flex ${
+      className={`ll-top-orange-bg flex ${
         showHomeViewport ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh]'
       }`}
     >
       <div
-        className="fixed top-0 inset-x-0 z-40 h-[max(env(safe-area-inset-top),4px)] bg-[#FF5500] pointer-events-none"
+        className="fixed top-0 inset-x-0 z-40 h-[max(env(safe-area-inset-top),6px)] bg-[#FF5500] pointer-events-none"
         aria-hidden="true"
       />
+      {showHomeViewport && (
+        <header
+          aria-hidden="true"
+          className="fixed top-0 inset-x-0 lg:left-52 z-0 h-[calc(env(safe-area-inset-top)+44px)] bg-[#FF5500] pointer-events-none"
+        />
+      )}
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex flex-col w-52 shrink-0 bg-white border-r border-slate-200 sticky top-0 h-[100dvh]">
         {/* Neon orange Ledgerline brand header — clicking toggles 2/3 split vs expanded */}

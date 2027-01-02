@@ -27,7 +27,7 @@ export const WeeklyAnalyticsPanel = memo(function WeeklyAnalyticsPanel({
   currency,
   scopeLabel,
 }: WeeklyAnalyticsPanelProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
 
   const weeks = useMemo(
     () => (collapsed ? [] : buildWeeklyAnalytics(scopedAccounts, entries, 8)),

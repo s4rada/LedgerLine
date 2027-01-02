@@ -29,7 +29,7 @@ export const AccountsDistributionCard = memo(function AccountsDistributionCard({
   selectedAccountId,
   onSelectAccount,
 }: AccountsDistributionCardProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
 
   const totalPositiveBalance = useMemo(() => {
     let sum = 0;
@@ -66,7 +66,7 @@ export const AccountsDistributionCard = memo(function AccountsDistributionCard({
 
   return (
     <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
+      <div className={`flex items-center justify-between gap-3 ${collapsed ? '' : 'pb-3 border-b border-slate-100'}`}>
         <button
           type="button"
           onClick={() => setCollapsed((prev) => !prev)}

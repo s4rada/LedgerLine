@@ -134,7 +134,14 @@ html.amoled {
 
 @layer base {
   html {
-    background-color: var(--ll-bg);
+    background-color: #ff5500;
+    background: linear-gradient(
+      to bottom,
+      #ff5500 0,
+      #ff5500 45vh,
+      var(--ll-bg) 45vh,
+      var(--ll-bg) 100%
+    );
     overscroll-behavior-y: contain;
     overflow-x: clip;
   }

@@ -48,9 +48,9 @@ export const ChartsPanel = memo(function ChartsPanel({
   selectedAccountId,
   onSelectAccount,
 }: ChartsPanelProps) {
-  const [trajectoryCollapsed, setTrajectoryCollapsed] = useState(false);
-  const [accountTotalsCollapsed, setAccountTotalsCollapsed] = useState(false);
-  const [categoryCollapsed, setCategoryCollapsed] = useState(false);
+  const [trajectoryCollapsed, setTrajectoryCollapsed] = useState(true);
+  const [accountTotalsCollapsed, setAccountTotalsCollapsed] = useState(true);
+  const [categoryCollapsed, setCategoryCollapsed] = useState(true);
 
   const includedAccounts = useMemo(() => {
     const inc = accounts.filter(isAccountIncluded);

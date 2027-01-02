@@ -8,7 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { CalendarClock, Gauge, Repeat, TrendingDown, TrendingUp } from 'lucide-react';
+import { CalendarClock, ChevronRight, Gauge, Repeat, TrendingDown, TrendingUp } from 'lucide-react';
 import type {
   Account,
   BudgetProgress,
@@ -51,6 +51,8 @@ export const CashflowInsightsCard = memo(function CashflowInsightsCard({
   activeBudgetProgress,
 }: CashflowInsightsCardProps) {
   const [range, setRange] = useState<CashflowRange>('month');
+  const [monthlyCollapsed, setMonthlyCollapsed] = useState(true);
+  const [recurringCollapsed, setRecurringCollapsed] = useState(true);
   const todayIso = todayIsoDate();
 
   const summary = useMemo(
@@ -59,8 +61,8 @@ export const CashflowInsightsCard = memo(function CashflowInsightsCard({
   );
 
   const monthlyBuckets = useMemo(
-    () => buildMonthlyCashflow(entries, accounts, selectedAccountId, 6, todayIso),
-    [entries, accounts, selectedAccountId, todayIso],
+    () => (monthlyCollapsed ? [] : buildMonthlyCashflow(entries, accounts, selectedAccountId, 6, todayIso)),
+    [monthlyCollapsed, entries, accounts, selectedAccountId, todayIso],
   );
 
   const recurring = useMemo(
@@ -74,8 +76,8 @@ export const CashflowInsightsCard = memo(function CashflowInsightsCard({
   );
 
   const hasMonthlyActivity = useMemo(
-    () => monthlyBuckets.some((b) => b.income > 0 || b.spent > 0),
-    [monthlyBuckets],
+    () => !monthlyCollapsed && monthlyBuckets.some((b) => b.income > 0 || b.spent > 0),
+    [monthlyCollapsed, monthlyBuckets],
   );
 
   const pace = useMemo(
@@ -271,112 +273,149 @@ export const CashflowInsightsCard = memo(function CashflowInsightsCard({
         )}
       </section>
 
-      {/* Monthly Income vs. Spending & Recurring Bills Pair */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
+      {/* Monthly Income vs. Spending & Recurring Bills Pair (Collapsed by default) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
         <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-col">
-          <div className="pb-2.5 border-b border-slate-100">
-            <h2 className="text-sm font-semibold text-slate-900">Monthly Income vs. Spend</h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Last 6 months · Transfers excluded
-            </p>
+          <div className={`flex items-center justify-between gap-2 ${monthlyCollapsed ? '' : 'pb-2.5 border-b border-slate-100'}`}>
+            <button
+              type="button"
+              onClick={() => setMonthlyCollapsed((prev) => !prev)}
+              aria-expanded={!monthlyCollapsed}
+              aria-label={monthlyCollapsed ? 'Expand monthly income vs. spend' : 'Collapse monthly income vs. spend'}
+              className="flex items-center gap-1.5 min-w-0 text-left group cursor-pointer"
+            >
+              <ChevronRight
+                className={`w-4 h-4 text-[#FF5500] shrink-0 transition-transform duration-200 ${
+                  monthlyCollapsed ? '' : 'rotate-90'
+                }`}
+              />
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-slate-900">Monthly Income vs. Spend</h2>
+                <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                  Last 6 months · Transfers excluded
+                </p>
+              </div>
+            </button>
+            {monthlyCollapsed && (
+              <span className="text-[11px] text-slate-400 whitespace-nowrap shrink-0">
+                Tap to expand
+              </span>
+            )}
           </div>
 
-          {!hasMonthlyActivity ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4">
-              <p className="text-xs font-medium text-slate-700">No cashflow data yet</p>
-              <p className="text-[11px] text-slate-500 mt-1 max-w-xs">
-                Log purchases or income to compare monthly inflows and outflows.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="h-48 sm:h-52 w-full mt-3 flex-1">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={monthlyBuckets}
-                    margin={{ top: 8, right: 8, left: 0, bottom: 4 }}
-                    barGap={3}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fontSize: 11, fill: '#64748B' }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      tick={{ fontSize: 11, fill: '#64748B' }}
-                      axisLine={false}
-                      tickLine={false}
-                      width={58}
-                      tickFormatter={(v) => formatMoney(Number(v), currency, { compact: true })}
-                    />
-                    <Tooltip
-                      cursor={{ fill: 'rgba(148, 163, 184, 0.15)' }}
-                      content={({ active, payload }) => {
-                        if (!active || !payload?.length) return null;
-                        const row = payload[0].payload as (typeof monthlyBuckets)[number];
-                        return (
-                          <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 shadow-sm text-xs">
-                            <p className="font-semibold text-slate-900 mb-1.5">{row.monthKey}</p>
-                            <div className="space-y-1 font-mono tabular-nums">
-                              <div className="flex justify-between gap-6">
-                                <span className="font-sans text-slate-500">Income</span>
-                                <span className="text-emerald-700 font-medium">
-                                  +{formatMoney(row.income, currency)}
-                                </span>
-                              </div>
-                              <div className="flex justify-between gap-6">
-                                <span className="font-sans text-slate-500">Spent</span>
-                                <span className="text-[#C2410C] font-medium">
-                                  -{formatMoney(row.spent, currency)}
-                                </span>
-                              </div>
-                              <div className="flex justify-between gap-6 pt-1 border-t border-slate-100">
-                                <span className="font-sans text-slate-700 font-medium">Net</span>
-                                <span
-                                  className={`font-semibold ${
-                                    row.net >= 0 ? 'text-emerald-700' : 'text-red-700'
-                                  }`}
-                                >
-                                  {formatMoney(row.net, currency, { signed: true })}
-                                </span>
+          {!monthlyCollapsed && (
+            !hasMonthlyActivity ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4">
+                <p className="text-xs font-medium text-slate-700">No cashflow data yet</p>
+                <p className="text-[11px] text-slate-500 mt-1 max-w-xs">
+                  Log purchases or income to compare monthly inflows and outflows.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="h-48 sm:h-52 w-full mt-3 flex-1">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={monthlyBuckets}
+                      margin={{ top: 8, right: 8, left: 0, bottom: 4 }}
+                      barGap={3}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                      <XAxis
+                        dataKey="label"
+                        tick={{ fontSize: 11, fill: '#64748B' }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fontSize: 11, fill: '#64748B' }}
+                        axisLine={false}
+                        tickLine={false}
+                        width={58}
+                        tickFormatter={(v) => formatMoney(Number(v), currency, { compact: true })}
+                      />
+                      <Tooltip
+                        cursor={{ fill: 'rgba(148, 163, 184, 0.15)' }}
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const row = payload[0].payload as (typeof monthlyBuckets)[number];
+                          return (
+                            <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 shadow-sm text-xs">
+                              <p className="font-semibold text-slate-900 mb-1.5">{row.monthKey}</p>
+                              <div className="space-y-1 font-mono tabular-nums">
+                                <div className="flex justify-between gap-6">
+                                  <span className="font-sans text-slate-500">Income</span>
+                                  <span className="text-emerald-700 font-medium">
+                                    +{formatMoney(row.income, currency)}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between gap-6">
+                                  <span className="font-sans text-slate-500">Spent</span>
+                                  <span className="text-[#C2410C] font-medium">
+                                    -{formatMoney(row.spent, currency)}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between gap-6 pt-1 border-t border-slate-100">
+                                  <span className="font-sans text-slate-700 font-medium">Net</span>
+                                  <span
+                                    className={`font-semibold ${
+                                      row.net >= 0 ? 'text-emerald-700' : 'text-red-700'
+                                    }`}
+                                  >
+                                    {formatMoney(row.net, currency, { signed: true })}
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        );
-                      }}
-                    />
-                    <Bar dataKey="income" name="Income" fill="#16A34A" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="spent" name="Spent" fill="#FF5500" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+                          );
+                        }}
+                      />
+                      <Bar dataKey="income" name="Income" fill="#16A34A" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="spent" name="Spent" fill="#FF5500" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
 
-              <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center gap-4 text-[11px] text-slate-500">
-                <div className="flex items-center gap-1.5">
-                  <span className="inline-block w-2.5 h-2.5 rounded-xs bg-emerald-600" />
-                  <span>Income</span>
+                <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center gap-4 text-[11px] text-slate-500">
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-block w-2.5 h-2.5 rounded-xs bg-emerald-600" />
+                    <span>Income</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-block w-2.5 h-2.5 rounded-xs bg-[#FF5500]" />
+                    <span>Spent</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="inline-block w-2.5 h-2.5 rounded-xs bg-[#FF5500]" />
-                  <span>Spent</span>
-                </div>
-              </div>
-            </>
+              </>
+            )
           )}
         </section>
 
         {/* Detected Recurring Bills / Subscriptions */}
         <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-col">
-          <div className="flex items-start justify-between gap-3 pb-2.5 border-b border-slate-100">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">Recurring & Subscriptions</h2>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Auto-detected from repeat purchases
-              </p>
-            </div>
-            {recurring.length > 0 && (
+          <div className={`flex items-center justify-between gap-3 ${recurringCollapsed ? '' : 'pb-2.5 border-b border-slate-100'}`}>
+            <button
+              type="button"
+              onClick={() => setRecurringCollapsed((prev) => !prev)}
+              aria-expanded={!recurringCollapsed}
+              aria-label={recurringCollapsed ? 'Expand recurring subscriptions' : 'Collapse recurring subscriptions'}
+              className="flex items-center gap-1.5 min-w-0 text-left group cursor-pointer"
+            >
+              <ChevronRight
+                className={`w-4 h-4 text-[#FF5500] shrink-0 transition-transform duration-200 ${
+                  recurringCollapsed ? '' : 'rotate-90'
+                }`}
+              />
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-slate-900">Recurring & Subscriptions</h2>
+                <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                  {recurring.length > 0
+                    ? `${recurring.length} recurring ${recurring.length === 1 ? 'pattern' : 'patterns'}`
+                    : 'Auto-detected from repeat purchases'}
+                </p>
+              </div>
+            </button>
+            {recurring.length > 0 ? (
               <div className="text-right shrink-0">
                 <p className="font-mono text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">
                   {formatMoney(totalMonthlyRecurring, currency, {
@@ -386,53 +425,59 @@ export const CashflowInsightsCard = memo(function CashflowInsightsCard({
                 </p>
                 <p className="text-[10px] text-slate-400">est. total</p>
               </div>
-            )}
+            ) : recurringCollapsed ? (
+              <span className="text-[11px] text-slate-400 whitespace-nowrap shrink-0">
+                Tap to expand
+              </span>
+            ) : null}
           </div>
 
-          {recurring.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4">
-              <Repeat className="w-5 h-5 text-slate-300 mb-2" />
-              <p className="text-xs font-medium text-slate-700">No recurring patterns yet</p>
-              <p className="text-[11px] text-slate-500 mt-1 max-w-xs">
-                Use consistent notes for rent, bills, or subscriptions to surface them automatically.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100 mt-1 flex-1">
-              {recurring.map((item) => (
-                <div
-                  key={item.key}
-                  className="py-2.5 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <p className="text-xs font-semibold text-slate-900 truncate">{item.label}</p>
-                      {item.isDueSoon && (
-                        <span className="text-[10px] font-semibold text-[#C2410C] whitespace-nowrap">
-                          · Due soon
+          {!recurringCollapsed && (
+            recurring.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4">
+                <Repeat className="w-5 h-5 text-slate-300 mb-2" />
+                <p className="text-xs font-medium text-slate-700">No recurring patterns yet</p>
+                <p className="text-[11px] text-slate-500 mt-1 max-w-xs">
+                  Use consistent notes for rent, bills, or subscriptions to surface them automatically.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 mt-1 flex-1">
+                {recurring.map((item) => (
+                  <div
+                    key={item.key}
+                    className="py-2.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <p className="text-xs font-semibold text-slate-900 truncate">{item.label}</p>
+                        {item.isDueSoon && (
+                          <span className="text-[10px] font-semibold text-[#C2410C] whitespace-nowrap">
+                            · Due soon
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 truncate">
+                        <span>{item.cadenceLabel}</span>
+                        <span className="text-slate-300" aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                          <CalendarClock className="w-3 h-3 text-slate-400 shrink-0" />
+                          {item.nextExpectedDate}
                         </span>
-                      )}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 truncate">
-                      <span>{item.cadenceLabel}</span>
-                      <span className="text-slate-300" aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                        <CalendarClock className="w-3 h-3 text-slate-400 shrink-0" />
-                        {item.nextExpectedDate}
-                      </span>
-                    </p>
+                    <div className="text-right shrink-0">
+                      <p className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                        {formatMoney(item.avgAmount, currency)}
+                      </p>
+                      <p className="font-mono text-[10px] text-slate-400 tabular-nums">
+                        {item.count}× logged
+                      </p>
+                    </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <p className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
-                      {formatMoney(item.avgAmount, currency)}
-                    </p>
-                    <p className="font-mono text-[10px] text-slate-400 tabular-nums">
-                      {item.count}× logged
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )
           )}
         </section>
       </div>

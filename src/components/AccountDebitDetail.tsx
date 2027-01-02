@@ -205,7 +205,7 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
       <div className="max-w-lg mx-auto w-full">
         <article
           aria-label={`${account.name} debit card`}
-          className={`ll-card-pull-up relative overflow-hidden rounded-[26px] p-6 aspect-[1.62/1] flex flex-col justify-between ${cardInk}`}
+          className={`ll-card-pull-up relative overflow-hidden rounded-[22px] sm:rounded-[24px] p-5 sm:p-6 aspect-[1.586/1] flex flex-col justify-between ${cardInk}`}
           style={{
             background: cardTheme.background,
             boxShadow: cardTheme.shadow,

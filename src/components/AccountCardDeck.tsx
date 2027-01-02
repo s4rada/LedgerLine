@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
@@ -43,7 +42,7 @@ interface AccountCardDeckProps {
 }
 
 const MAX_VISIBLE_PEEK = 5;
-const PEEK_STEP_PX = 42;
+const PEEK_STEP_PX = 38;
 
 export const AccountCardDeck = memo(function AccountCardDeck({
   accounts,
@@ -290,26 +289,15 @@ export const AccountCardDeck = memo(function AccountCardDeck({
   const stackTopPaddingPx = (visibleStackCount - 1) * PEEK_STEP_PX;
   const stackItems = orderedAccounts.slice(0, visibleStackCount).reverse();
 
-  // Tall immersive card height so the deck anchors flush to the bottom edge (~3/4 of screen height)
-  const cardHeightCss = 'clamp(296px, 46dvh, 420px)';
-
   return (
-    <div
-      className="w-full max-w-[540px] mx-auto px-2.5 sm:px-0 select-none"
-      style={
-        {
-          '--ll-deck-card-h': cardHeightCss,
-        } as CSSProperties
-      }
-    >
+    <div className="w-full max-w-[460px] mx-auto px-3 sm:px-0 select-none">
       <div
         className="relative w-full mx-auto transition-[padding-top] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
         style={{ paddingTop: `${stackTopPaddingPx}px` }}
       >
-        {/* Explicit height spacer (avoids iOS WebKit aspect-ratio + absolute inset-x drift) */}
+        {/* True ISO/IEC 7810 ID-1 ATM card aspect ratio (1.586:1) */}
         <div
-          className="w-full pointer-events-none"
-          style={{ height: 'var(--ll-deck-card-h)' }}
+          className="w-full aspect-[1.586/1] pointer-events-none"
           aria-hidden="true"
         />
 
@@ -408,13 +396,12 @@ export const AccountCardDeck = memo(function AccountCardDeck({
                   cyclePrev();
                 }
               }}
-              className={`absolute inset-x-0 bottom-0 w-full rounded-t-[30px] rounded-b-none sm:rounded-b-[30px] px-6 sm:px-7 pt-5 pb-[calc(98px+env(safe-area-inset-bottom))] lg:pb-8 flex flex-col justify-between overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-[#FF5500] focus-visible:ring-offset-2 ${ink} ${
+              className={`absolute inset-x-0 bottom-0 w-full aspect-[1.586/1] rounded-[20px] sm:rounded-[22px] p-5 sm:p-6 flex flex-col justify-between overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-[#FF5500] focus-visible:ring-offset-2 ${ink} ${
                 isFront
                   ? 'cursor-grab active:cursor-grabbing touch-none'
                   : 'cursor-pointer hover:brightness-105'
               }`}
               style={{
-                height: 'var(--ll-deck-card-h)',
                 background: theme.background,
                 boxShadow: theme.shadow,
                 transform,
@@ -431,64 +418,63 @@ export const AccountCardDeck = memo(function AccountCardDeck({
                 className="pointer-events-none absolute inset-0 bg-[linear-gradient(128deg,rgba(255,255,255,0.24)_0%,rgba(255,255,255,0)_42%,rgba(0,0,0,0.08)_100%)]"
               />
 
-              {/* Top peeking edge (visible on all fanned cards) */}
+              {/* Top peeking edge (visible on all fanned ATM cards) */}
               <div className="relative z-10 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[13px] sm:text-[14px] font-semibold tracking-tight truncate">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-[13px] font-semibold tracking-tight truncate">
                     {acc.name}
                   </span>
                   {acc.institution.trim() && (
-                    <span className={`text-[12px] truncate hidden sm:inline ${inkMuted}`}>
+                    <span className={`text-[11px] truncate hidden sm:inline ${inkMuted}`}>
                       · {acc.institution}
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className={`font-mono text-[12px] font-medium tabular-nums ${inkMuted}`}>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className={`font-mono text-[11px] font-medium tabular-nums ${inkMuted}`}>
                     {isFront
                       ? `•••• ${suffix}`
                       : formatMoney(acc.currentBalance, currency, { compact: true })}
                   </span>
                   {isFront && (
-                    <Wifi className={`w-4 h-4 rotate-90 ${inkMuted}`} aria-hidden="true" />
+                    <Wifi className={`w-3.5 h-3.5 rotate-90 ${inkMuted}`} aria-hidden="true" />
                   )}
                 </div>
               </div>
 
-              {/* Center: bold EMV chip + oversized editorial balance numeral */}
-              <div className="relative z-10 flex flex-col gap-3.5 my-auto pt-2">
-                <div className="flex items-center justify-between gap-3">
-                  <div
-                    aria-hidden="true"
-                    className={`w-11 h-8 rounded-[6px] border shrink-0 grid grid-cols-2 grid-rows-2 overflow-hidden ${chipBorder}`}
-                  >
-                    <div className={`border-r border-b ${chipLine}`} />
-                    <div className={`border-b ${chipLine}`} />
-                    <div className={`border-r ${chipLine}`} />
-                    <div />
-                  </div>
-                  <p className={`text-[10px] font-semibold uppercase tracking-[0.14em] truncate ${inkMuted}`}>
+              {/* Center: ATM EMV chip + Editorial balance numeral */}
+              <div className="relative z-10 flex items-center gap-3.5 my-auto">
+                <div
+                  aria-hidden="true"
+                  className={`w-10 h-7 rounded-[5px] border shrink-0 grid grid-cols-2 grid-rows-2 overflow-hidden ${chipBorder}`}
+                >
+                  <div className={`border-r border-b ${chipLine}`} />
+                  <div className={`border-b ${chipLine}`} />
+                  <div className={`border-r ${chipLine}`} />
+                  <div />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className={`text-[9.5px] font-semibold uppercase tracking-[0.13em] truncate ${inkMuted}`}>
                     {acc.institution.trim() || ACCOUNT_TYPE_LABELS[acc.type]}
                     {!included ? ' · Excluded' : ''}
                   </p>
+                  <p className="ll-editorial-num text-[28px] min-[390px]:text-[32px] sm:text-[36px] font-semibold leading-[1.06] tracking-[-0.025em] truncate">
+                    {formatMoney(acc.currentBalance, currency)}
+                  </p>
                 </div>
-
-                <p className="ll-editorial-num text-[38px] min-[390px]:text-[44px] sm:text-[48px] font-semibold leading-[1.02] tracking-[-0.03em] truncate">
-                  {formatMoney(acc.currentBalance, currency)}
-                </p>
               </div>
 
-              {/* Safe lower band (comfortably above floating bottom nav pill) */}
-              <div className="relative z-10 space-y-2">
-                <div className={`flex items-center justify-between gap-2 text-[12px] font-mono tabular-nums ${inkMuted}`}>
+              {/* Bottom ATM card edge: variance + threshold bar */}
+              <div className="relative z-10 space-y-1.5">
+                <div className={`flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums ${inkMuted}`}>
                   {acc.trackStartingTotal === false ? (
                     <span className="font-sans">Live total</span>
                   ) : (
                     <span className="inline-flex items-center gap-0.5 truncate">
                       {m.deltaAmount > 0.004 ? (
-                        <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                        <ArrowUpRight className="w-3 h-3 shrink-0" />
                       ) : m.deltaAmount < -0.004 ? (
-                        <ArrowDownRight className="w-3.5 h-3.5 shrink-0" />
+                        <ArrowDownRight className="w-3 h-3 shrink-0" />
                       ) : null}
                       {formatMoney(m.deltaAmount, currency, {
                         signed: true,
@@ -497,7 +483,7 @@ export const AccountCardDeck = memo(function AccountCardDeck({
                       ({formatPercent(m.deltaPercent, true)})
                     </span>
                   )}
-                  <span className="shrink-0 font-sans text-[11px] font-medium">
+                  <span className="shrink-0 font-sans text-[10.5px] font-medium">
                     {m.status !== 'unconfigured'
                       ? `${m.usedPercentOfThreshold.toFixed(0)}% used`
                       : m.goalTarget !== null
@@ -506,7 +492,7 @@ export const AccountCardDeck = memo(function AccountCardDeck({
                   </span>
                 </div>
                 {m.status !== 'unconfigured' && (
-                  <div className={`h-[3px] w-full rounded-full overflow-hidden ${barTrack}`}>
+                  <div className={`h-[2.5px] w-full rounded-full overflow-hidden ${barTrack}`}>
                     <div
                       className="h-full rounded-full transition-[width] duration-300"
                       style={{ width: `${clampedBar}%`, backgroundColor: barFill }}

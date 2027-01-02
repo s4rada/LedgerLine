@@ -552,8 +552,8 @@ export const ThresholdOverview = memo(function ThresholdOverview({
         </header>
       )}
 
-      {/* Bottom-Anchored Immersive Centered Card Deck */}
-      <div className="w-full mt-auto pt-3 sm:pb-8 flex flex-col justify-end">
+      {/* Bottom-Anchored Immersive Centered ATM Card Deck */}
+      <div className="w-full mt-auto pt-3 pb-[calc(92px+env(safe-area-inset-bottom))] lg:pb-8 flex flex-col justify-end">
         <AccountCardDeck
           accounts={accounts}
           entriesByAccount={entriesByAccount}
