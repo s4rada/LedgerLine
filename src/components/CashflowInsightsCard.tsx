@@ -101,25 +101,50 @@ export const CashflowInsightsCard = memo(function CashflowInsightsCard({
           : { text: 'text-[#C2410C]', bar: '#FF5500' };
 
   return (
-    <div className="space-y-3.5">
-      {/* Cashflow & Savings Rate Summary */}
-      <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+    <div className="space-y-6">
+      {/* Editorial Open-Canvas Cashflow Hero */}
+      <section className="ll-open-canvas py-5 border-y border-slate-200/80 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-slate-900">Cashflow & Savings Rate</h2>
-            <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-              {scopeLabel} · Excludes transfers · {summary.txCount}{' '}
+            <p className="text-xs font-medium text-slate-500">
+              Net cashflow · {scopeLabel} · {summary.txCount}{' '}
               {summary.txCount === 1 ? 'entry' : 'entries'}
+            </p>
+            <p
+              className={`ll-editorial-num text-[38px] sm:text-[48px] font-semibold leading-[1.05] mt-1 inline-flex items-baseline gap-2 ${
+                summary.net > 0.004
+                  ? 'text-emerald-700'
+                  : summary.net < -0.004
+                    ? 'text-red-700'
+                    : 'text-slate-900'
+              }`}
+            >
+              <span>
+                {formatMoney(summary.net, currency, {
+                  signed: true,
+                  compact: Math.abs(summary.net) >= 1_000_000,
+                })}
+              </span>
+              {summary.net > 0.004 ? (
+                <TrendingUp className="w-5 h-5 shrink-0 self-center" />
+              ) : summary.net < -0.004 ? (
+                <TrendingDown className="w-5 h-5 shrink-0 self-center" />
+              ) : null}
+            </p>
+            <p className="text-xs text-slate-500 mt-1">
+              {summary.savingsRate !== null
+                ? `${Math.round(summary.savingsRate)}% savings rate · excludes transfers`
+                : 'Log income to calculate savings rate · excludes transfers'}
             </p>
           </div>
 
-          <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-xl self-start sm:self-auto shrink-0">
+          <div className="flex items-center gap-0.5 p-1 bg-slate-200/70 rounded-full self-start sm:self-auto shrink-0">
             {RANGE_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 onClick={() => setRange(opt.id)}
-                className={`px-2.5 h-7 text-[11px] font-medium rounded-lg transition-colors cursor-pointer ${
+                className={`ll-press px-3 h-7.5 text-[11px] font-medium rounded-full transition-colors cursor-pointer ${
                   range === opt.id
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -131,16 +156,16 @@ export const CashflowInsightsCard = memo(function CashflowInsightsCard({
           </div>
         </div>
 
-        {/* 4-Metric Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {/* Supporting 3-Metric Editorial Hairline Strip */}
+        <div className="grid grid-cols-3 gap-4 pt-4 border-t border-slate-200/60">
           <div className="min-w-0">
-            <p className="text-[11px] text-slate-500 mb-0.5">Spent</p>
+            <p className="text-xs text-slate-500 mb-0.5">Spent</p>
             <p className="font-mono text-base sm:text-lg font-semibold text-slate-900 tabular-nums truncate">
               {formatMoney(summary.spent, currency, {
                 compact: summary.spent >= 100_000,
               })}
             </p>
-            <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+            <p className="text-[11px] text-slate-400 mt-0.5 truncate">
               {summary.largestPurchase
                 ? `Top ${formatMoney(Math.abs(summary.largestPurchase.amount), currency, {
                     compact: Math.abs(summary.largestPurchase.amount) >= 100_000,
@@ -149,56 +174,26 @@ export const CashflowInsightsCard = memo(function CashflowInsightsCard({
             </p>
           </div>
 
-          <div className="min-w-0">
-            <p className="text-[11px] text-slate-500 mb-0.5">Income</p>
+          <div className="min-w-0 border-l border-slate-200/60 pl-4">
+            <p className="text-xs text-slate-500 mb-0.5">Income</p>
             <p className="font-mono text-base sm:text-lg font-semibold text-emerald-700 tabular-nums truncate">
               {formatMoney(summary.income, currency, {
                 compact: summary.income >= 100_000,
               })}
             </p>
-            <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+            <p className="text-[11px] text-slate-400 mt-0.5 truncate">
               {summary.daysCovered}d window
             </p>
           </div>
 
-          <div className="min-w-0">
-            <p className="text-[11px] text-slate-500 mb-0.5">Net cashflow</p>
-            <p
-              className={`font-mono text-base sm:text-lg font-semibold tabular-nums truncate inline-flex items-center gap-1 ${
-                summary.net > 0.004
-                  ? 'text-emerald-700'
-                  : summary.net < -0.004
-                    ? 'text-red-700'
-                    : 'text-slate-900'
-              }`}
-            >
-              {summary.net > 0.004 ? (
-                <TrendingUp className="w-3.5 h-3.5 shrink-0" />
-              ) : summary.net < -0.004 ? (
-                <TrendingDown className="w-3.5 h-3.5 shrink-0" />
-              ) : null}
-              <span className="truncate">
-                {formatMoney(summary.net, currency, {
-                  signed: true,
-                  compact: Math.abs(summary.net) >= 100_000,
-                })}
-              </span>
-            </p>
-            <p className="text-[10px] text-slate-400 mt-0.5 truncate">
-              {summary.savingsRate !== null
-                ? `${Math.round(summary.savingsRate)}% savings rate`
-                : 'Log income for rate'}
-            </p>
-          </div>
-
-          <div className="min-w-0">
-            <p className="text-[11px] text-slate-500 mb-0.5">Avg / day</p>
+          <div className="min-w-0 border-l border-slate-200/60 pl-4">
+            <p className="text-xs text-slate-500 mb-0.5">Avg / day</p>
             <p className="font-mono text-base sm:text-lg font-semibold text-slate-900 tabular-nums truncate">
               {formatMoney(summary.avgDailySpend, currency, {
                 compact: summary.avgDailySpend >= 100_000,
               })}
             </p>
-            <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+            <p className="text-[11px] text-slate-400 mt-0.5 truncate">
               {pace && pace.dailyAllowance > 0
                 ? `Safe ${formatMoney(pace.dailyAllowance, currency)}/d`
                 : 'Daily spend pace'}
@@ -263,7 +258,7 @@ export const CashflowInsightsCard = memo(function CashflowInsightsCard({
                       </span>
                     </span>
                   </div>
-                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div className="w-full h-[3px] bg-slate-200/70 rounded-full overflow-hidden">
                     <div
                       className="h-full rounded-full bg-[#FF5500]"
                       style={{ width: `${Math.min(100, Math.max(2, cat.share))}%` }}

@@ -101,16 +101,16 @@ export function BudgetHistoryPanel({
 
   return (
     <section className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden">
-      <div className="px-4 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div className="px-4 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-[15px] font-semibold text-slate-900 tracking-tight">Budget History</h2>
+          <h2 className="font-editorial text-[20px] font-semibold text-slate-900 tracking-[-0.02em]">Budget History</h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Active, completed, and archived budgets.
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-xl">
+          <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-full">
             {(
               [
                 ['all', 'All'],
@@ -122,7 +122,7 @@ export function BudgetHistoryPanel({
                 key={val}
                 type="button"
                 onClick={() => setFilter(val)}
-                className={`px-2 h-6.5 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
+                className={`ll-press px-3 h-7 text-[11px] font-medium rounded-full transition-colors cursor-pointer ${
                   filter === val
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'

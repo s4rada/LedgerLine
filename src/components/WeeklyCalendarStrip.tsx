@@ -194,10 +194,10 @@ export const WeeklyCalendarStrip = memo(function WeeklyCalendarStrip({
   }
 
   return (
-    <section className="ll-glass-card rounded-3xl px-4 py-3.5 sm:px-5 sm:py-4 space-y-2.5">
+    <section className="ll-open-canvas pb-4 ll-hairline-b space-y-3">
       <div className="flex items-baseline justify-between gap-3 flex-wrap px-0.5">
-        <div className="flex items-baseline gap-2 min-w-0">
-          <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white tracking-tight">
+        <div className="flex items-baseline gap-2.5 min-w-0">
+          <h2 className="font-editorial text-[20px] font-semibold text-slate-900 dark:text-white tracking-[-0.02em]">
             This week
           </h2>
           <span className="text-xs font-mono text-slate-500 tabular-nums">

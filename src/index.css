@@ -3,8 +3,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  --font-editorial: "Fraunces", "New York", Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "DM Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --color-accent: #ff5500;
   --color-accent-hover: #e64d00;
@@ -14,34 +15,59 @@
 }
 
 :root {
-  --ll-bg: #f2f2f7;
+  /* 8-point spacing grid tokens (with 4px micro subdivision) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+  --space-6: 40px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 80px;
+
+  /* Editorial iOS type scale tokens */
+  --type-display: clamp(2.75rem, 8.5vw, 3.75rem);
+  --type-large-title: clamp(2rem, 5.5vw, 2.5rem);
+  --type-title-1: 1.75rem;
+  --type-title-2: 1.5rem;
+  --type-title-3: 1.25rem;
+  --type-headline: 1.0625rem;
+  --type-body: 1rem;
+  --type-subheadline: 0.9375rem;
+  --type-footnote: 0.8125rem;
+  --type-caption: 0.75rem;
+
+  /* Refined neutral porcelain editorial palette */
+  --ll-bg: #f6f5f1;
   --ll-surface: #ffffff;
-  --ll-surface-alt: #f7f7fa;
-  --ll-muted-bg: #e9e9ee;
-  --ll-border: #e5e5ea;
-  --ll-border-soft: #efefef;
-  --ll-text: #111827;
-  --ll-text-secondary: #3c3c43;
-  --ll-text-muted: #6e6e73;
-  --ll-text-faint: #8e8e93;
+  --ll-surface-alt: #efede7;
+  --ll-muted-bg: #e7e5de;
+  --ll-border: rgba(24, 24, 27, 0.09);
+  --ll-border-soft: rgba(24, 24, 27, 0.06);
+  --ll-text: #141413;
+  --ll-text-secondary: #3f3f3c;
+  --ll-text-muted: #6c6b66;
+  --ll-text-faint: #8f8e88;
   --ll-accent-soft: #fff2eb;
   --ll-accent-soft-2: #fff7f3;
   --ll-accent-border: #ffd0b8;
   --ll-accent-text: #c2410c;
-  --ll-glass-bg: rgba(255, 255, 255, 0.72);
-  --ll-glass-bg-strong: rgba(255, 255, 255, 0.86);
+  --ll-glass-bg: rgba(255, 255, 255, 0.78);
+  --ll-glass-bg-strong: rgba(250, 249, 246, 0.88);
   --ll-glass-bg-soft: rgba(255, 255, 255, 0.56);
-  --ll-glass-border: rgba(255, 255, 255, 0.82);
-  --ll-glass-border-outer: rgba(15, 23, 42, 0.06);
+  --ll-glass-border: rgba(255, 255, 255, 0.86);
+  --ll-glass-border-outer: rgba(20, 20, 19, 0.07);
   --ll-glass-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    0 12px 32px -18px rgba(15, 23, 42, 0.16),
-    0 2px 8px -3px rgba(15, 23, 42, 0.06);
-  --ll-orb-1: rgba(255, 106, 36, 0.22);
-  --ll-orb-2: rgba(255, 179, 102, 0.24);
-  --ll-orb-3: rgba(110, 175, 255, 0.15);
-  --ll-spring: cubic-bezier(0.34, 1.38, 0.5, 1);
-  --ll-spring-soft: cubic-bezier(0.22, 1.15, 0.36, 1);
+    0 12px 32px -18px rgba(20, 20, 19, 0.14),
+    0 2px 8px -3px rgba(20, 20, 19, 0.05);
+  --ll-orb-1: rgba(255, 114, 48, 0.12);
+  --ll-orb-2: rgba(244, 184, 128, 0.12);
+  --ll-orb-3: rgba(140, 160, 185, 0.08);
+  --ll-spring: cubic-bezier(0.32, 1.24, 0.45, 1);
+  --ll-spring-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ll-ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* Dark mode (non-AMOLED charcoal black) */
@@ -135,7 +161,8 @@ html.amoled {
 
 /* Theme surface & text harmonization for Dark and AMOLED modes */
 html.dark .bg-\[\#F6F7F9\],
-html.dark .bg-\[\#F2F2F7\] {
+html.dark .bg-\[\#F2F2F7\],
+html.dark .bg-\[\#F6F5F1\] {
   background-color: var(--ll-bg);
 }
 html.dark .bg-white {
@@ -471,46 +498,89 @@ html.dark .ll-glass-surface {
     0 8px 20px -10px rgba(43, 19, 11, 0.35);
 }
 
+/* Editorial Serif Typography & Optical Refinements */
+.font-editorial {
+  font-family: var(--font-editorial);
+  font-optical-sizing: auto;
+  font-variation-settings: "SOFT" 45, "WONK" 0;
+}
+
+.ll-editorial-num {
+  font-family: var(--font-editorial);
+  font-optical-sizing: auto;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-variation-settings: "SOFT" 35, "WONK" 0;
+  letter-spacing: -0.025em;
+}
+
+.ll-hairline-b {
+  border-bottom: 1px solid var(--ll-border-soft);
+}
+
+.ll-hairline-t {
+  border-top: 1px solid var(--ll-border-soft);
+}
+
 .ll-hero-bleed-card {
   position: relative;
   overflow: hidden;
-  background:
-    radial-gradient(75% 95% at 88% 12%, rgba(255, 200, 130, 0.45) 0%, transparent 60%),
-    radial-gradient(65% 85% at 10% 96%, rgba(190, 48, 0, 0.55) 0%, transparent 62%),
-    linear-gradient(135deg, #ff6c22 0%, #ff5500 54%, #e03e00 100%);
-  border: 1px solid rgba(255, 255, 255, 0.34);
+  background-color: #1c1714;
+  background-image:
+    radial-gradient(85% 95% at 88% 12%, rgba(255, 118, 42, 0.42) 0%, transparent 62%),
+    radial-gradient(65% 85% at 10% 96%, rgba(160, 44, 0, 0.46) 0%, transparent 64%),
+    linear-gradient(155deg, #271a13 0%, #171412 58%, #100f0e 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    0 20px 44px -22px rgba(255, 85, 0, 0.62),
-    0 6px 16px -8px rgba(15, 23, 42, 0.2);
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 20px 48px -28px rgba(15, 12, 10, 0.58);
 }
 
-.ll-hero-bleed-card::after {
-  content: "";
-  position: absolute;
-  inset: -25%;
-  pointer-events: none;
-  background: radial-gradient(45% 40% at 72% 28%, rgba(255, 235, 204, 0.32) 0%, transparent 65%);
-  animation: ll-hero-sheen 12s ease-in-out infinite;
+.ll-hero-bleed-scrim {
+  background:
+    linear-gradient(
+      180deg,
+      rgba(20, 15, 12, 0.42) 0%,
+      rgba(20, 15, 12, 0.58) 54%,
+      rgba(16, 13, 11, 0.86) 100%
+    ),
+    radial-gradient(70% 80% at 82% 20%, rgba(255, 104, 28, 0.24) 0%, transparent 66%);
 }
 
-/* Harmonize nested white cards inside ambient stage so every tab feels layered & glassy */
-.ll-ambient-stage main section.bg-white,
-.ll-ambient-stage main article.bg-white,
-.ll-ambient-stage main div.bg-white.rounded-2xl {
-  background-color: var(--ll-glass-bg);
-  backdrop-filter: blur(20px) saturate(165%);
-  -webkit-backdrop-filter: blur(20px) saturate(165%);
-  border-color: var(--ll-glass-border);
-  box-shadow: var(--ll-glass-shadow);
+/* Keep content cards clean, hairline-driven, single-elevation (reserve glass for floating chrome) */
+.ll-editorial-surface {
+  background-color: var(--ll-surface);
+  border: 1px solid var(--ll-border-soft);
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.03);
 }
 
 .ll-ambient-stage main section.ll-hero-bleed-card {
-  background-color: transparent;
+  background-color: #1c1714;
+  border: none;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    0 20px 44px -22px rgba(255, 85, 0, 0.62),
-    0 6px 16px -8px rgba(15, 23, 42, 0.2);
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 24px 52px -28px rgba(15, 12, 10, 0.52);
+}
+
+.ll-ambient-stage main section.ll-open-canvas {
+  background-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: none;
+  box-shadow: none;
+}
+
+/* Harmonize nested white cards inside ambient stage subtly without over-glassing content */
+.ll-ambient-stage main section.bg-white,
+.ll-ambient-stage main article.bg-white,
+.ll-ambient-stage main div.bg-white.rounded-2xl {
+  background-color: var(--ll-surface);
+  border-color: var(--ll-border-soft);
+  box-shadow: 0 1px 3px rgba(20, 20, 19, 0.03);
+}
+
+html.dark .ll-ambient-stage main section.bg-white,
+html.dark .ll-ambient-stage main article.bg-white,
+html.dark .ll-ambient-stage main div.bg-white.rounded-2xl {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 /* Playful staggered entrance choreography */
@@ -773,6 +843,22 @@ input.ll-amount-input::-webkit-inner-spin-button {
 
 .ll-toast {
   animation: ll-toast-up 260ms var(--ll-spring) both;
+  will-change: transform, opacity;
+}
+
+@keyframes ll-card-pull-up {
+  0% {
+    opacity: 0.72;
+    transform: translate3d(0, 56px, 0) scale(0.955);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ll-card-pull-up {
+  animation: ll-card-pull-up 340ms var(--ll-ease-ios) both;
   will-change: transform, opacity;
 }
 

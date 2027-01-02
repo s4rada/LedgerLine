@@ -29,6 +29,8 @@ import {
   formatShortDate,
   isAccountIncluded,
 } from '../lib/format';
+import { deriveCardSuffix } from './AccountCardDeck';
+import { resolveBankCardTheme } from '../lib/bankCardThemes';
 
 interface AccountDebitDetailProps {
   account: Account;
@@ -42,12 +44,6 @@ interface AccountDebitDetailProps {
   onDeleteAccount: (accountId: string) => Promise<void>;
   onEditEntry?: (entry: LedgerEntry) => void;
   onDeleteEntry?: (entry: LedgerEntry) => Promise<void>;
-}
-
-function deriveCardSuffix(id: string): string {
-  const cleaned = id.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-  if (cleaned.length >= 4) return cleaned.slice(-4);
-  return cleaned.padStart(4, '0');
 }
 
 export const AccountDebitDetail = memo(function AccountDebitDetail({
@@ -99,6 +95,13 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
   const clampedBar = Math.min(100, Math.max(0, metrics.usedPercentOfThreshold));
   const clampedGoal = Math.min(100, Math.max(0, metrics.goalPercent));
   const cardSuffix = deriveCardSuffix(account.id);
+  const cardTheme = useMemo(
+    () => resolveBankCardTheme(account.institution, account.name, account.color, account.id),
+    [account.institution, account.name, account.color, account.id],
+  );
+  const cardInk = cardTheme.isLight ? 'text-slate-900' : 'text-white';
+  const cardInkMuted = cardTheme.isLight ? 'text-slate-600' : 'text-white/75';
+  const cardInkSoft = cardTheme.isLight ? 'text-slate-500' : 'text-white/70';
 
   const statusMeta =
     metrics.status === 'exceeded'
@@ -176,7 +179,7 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
         <button
           type="button"
           onClick={(e) => onBack(e.currentTarget)}
-          className="ll-press inline-flex items-center gap-1 px-2.5 h-8 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+          className="ll-press inline-flex items-center gap-1 px-3.5 h-9 text-xs font-semibold text-slate-700 bg-white border border-slate-200/80 rounded-full hover:bg-slate-50 transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-4 h-4 text-[#FF5500]" />
           Accounts
@@ -187,7 +190,7 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
           disabled={toggling}
           onClick={handleToggleInclude}
           aria-pressed={included}
-          className={`ll-press inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
+          className={`ll-press inline-flex items-center gap-1.5 px-3.5 h-9 text-xs font-semibold rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
             included
               ? 'text-[#C2410C] bg-[#FFF2EB] border-[#FFD0B8]'
               : 'text-slate-500 bg-white border-slate-200 border-dashed hover:bg-slate-50'
@@ -198,13 +201,17 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
         </button>
       </div>
 
-      {/* Neon Orange Debit Card Hero */}
+      {/* Editorial Signature Debit Card Hero (matches pulled-up deck card) */}
       <div className="max-w-lg mx-auto w-full">
         <article
           aria-label={`${account.name} debit card`}
-          className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#FF6A1A] via-[#FF5500] to-[#E04300] text-white p-5 sm:p-6 shadow-[0_18px_40px_-14px_rgba(255,85,0,0.55)] aspect-[1.62/1] flex flex-col justify-between"
+          className={`ll-card-pull-up relative overflow-hidden rounded-[26px] p-6 aspect-[1.62/1] flex flex-col justify-between ${cardInk}`}
+          style={{
+            background: cardTheme.background,
+            boxShadow: cardTheme.shadow,
+          }}
         >
-          {/* Crisp architectural sheen (no muddy blur blobs) */}
+          {/* Crisp architectural sheen */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-[linear-gradient(125deg,rgba(255,255,255,0.22)_0%,rgba(255,255,255,0)_42%,rgba(0,0,0,0.06)_100%)]"
@@ -213,18 +220,18 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
           {/* Card top row: Bank Institution + Contactless / Type */}
           <div className="relative z-10 flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/90 truncate">
+              <p className={`text-[11px] font-semibold uppercase tracking-[0.14em] truncate ${cardInk}`}>
                 {account.institution.trim() || 'Ledgerline Card'}
               </p>
-              <p className="text-[11px] font-medium text-white/75 mt-0.5">
+              <p className={`text-[11px] font-medium mt-0.5 ${cardInkMuted}`}>
                 {ACCOUNT_TYPE_LABELS[account.type]} · •••• {cardSuffix}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/85">
+              <span className={`text-[10px] font-semibold uppercase tracking-[0.12em] ${cardInkMuted}`}>
                 {included ? 'Active' : 'Excluded'}
               </span>
-              <Wifi className="w-4 h-4 text-white/85 rotate-90" aria-hidden="true" />
+              <Wifi className={`w-4 h-4 rotate-90 ${cardInkMuted}`} aria-hidden="true" />
             </div>
           </div>
 
@@ -234,11 +241,13 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
               {/* Minimal EMV chip */}
               <div
                 aria-hidden="true"
-                className="w-10 h-7 rounded-md border border-white/55 bg-white/18 shrink-0 grid grid-cols-2 grid-rows-2 overflow-hidden"
+                className={`w-10 h-7 rounded-md border shrink-0 grid grid-cols-2 grid-rows-2 overflow-hidden ${
+                  cardTheme.isLight ? 'border-slate-900/25 bg-slate-900/5' : 'border-white/55 bg-white/18'
+                }`}
               >
-                <div className="border-r border-b border-white/35" />
-                <div className="border-b border-white/35" />
-                <div className="border-r border-white/35" />
+                <div className={`border-r border-b ${cardTheme.isLight ? 'border-slate-900/15' : 'border-white/35'}`} />
+                <div className={`border-b ${cardTheme.isLight ? 'border-slate-900/15' : 'border-white/35'}`} />
+                <div className={`border-r ${cardTheme.isLight ? 'border-slate-900/15' : 'border-white/35'}`} />
                 <div />
               </div>
               <button
@@ -247,10 +256,10 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
                 title="Tap to update account balance"
                 className="text-left group cursor-pointer min-w-0"
               >
-                <p className="text-[10px] uppercase tracking-[0.12em] text-white/75">
+                <p className={`text-[10px] uppercase tracking-[0.12em] ${cardInkMuted}`}>
                   {account.trackStartingTotal === false ? 'Live total' : 'Current total'}
                 </p>
-                <p className="font-mono text-2xl sm:text-3xl font-bold text-white tabular-nums tracking-tight leading-tight group-hover:underline truncate">
+                <p className={`ll-editorial-num text-[28px] sm:text-[34px] font-semibold leading-tight group-hover:underline truncate ${cardInk}`}>
                   {formatMoney(account.currentBalance, currency)}
                 </p>
               </button>
@@ -260,18 +269,18 @@ export const AccountDebitDetail = memo(function AccountDebitDetail({
           {/* Card bottom row: Account Name + Concise Summary */}
           <div className="relative z-10 flex items-end justify-between gap-3 pt-1">
             <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-[0.12em] text-white/70">
+              <p className={`text-[10px] uppercase tracking-[0.12em] ${cardInkSoft}`}>
                 Account
               </p>
-              <h2 className="text-base sm:text-lg font-bold text-white truncate leading-snug">
+              <h2 className={`text-base sm:text-lg font-bold truncate leading-snug ${cardInk}`}>
                 {account.name}
               </h2>
             </div>
             <div className="text-right shrink-0">
-              <p className="text-[10px] uppercase tracking-[0.12em] text-white/70">
+              <p className={`text-[10px] uppercase tracking-[0.12em] ${cardInkSoft}`}>
                 Summary
               </p>
-              <p className="text-xs sm:text-sm font-semibold text-white tabular-nums">
+              <p className={`text-xs sm:text-sm font-semibold tabular-nums ${cardInk}`}>
                 {conciseSummary}
               </p>
             </div>

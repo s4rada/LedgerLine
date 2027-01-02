@@ -108,14 +108,14 @@ export const AccountsCarousel = memo(function AccountsCarousel({
   }, [entries]);
 
   return (
-    <section className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2 px-0.5">
-        <div className="flex items-baseline gap-2 min-w-0">
-          <h2 className="text-[15px] font-semibold text-slate-900 tracking-tight">
+    <section className="space-y-3">
+      <div className="flex items-baseline justify-between gap-2 px-0.5">
+        <div className="flex items-baseline gap-2.5 min-w-0">
+          <h2 className="font-editorial text-[20px] font-semibold text-slate-900 tracking-[-0.02em]">
             Accounts
           </h2>
           <span className="text-xs text-slate-500 tabular-nums">
-            {includedCount}/{accounts.length} included
+            {includedCount} of {accounts.length}
           </span>
         </div>
 
@@ -146,7 +146,7 @@ export const AccountsCarousel = memo(function AccountsCarousel({
           <button
             type="button"
             onClick={() => onOpenPopup(null)}
-            className="px-2 h-8 text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+            className="px-2.5 h-8 text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
           >
             See all
           </button>
@@ -155,7 +155,7 @@ export const AccountsCarousel = memo(function AccountsCarousel({
             type="button"
             onClick={onAddAccount}
             aria-label="Add account"
-            className="inline-flex items-center gap-1 px-2.5 h-8 text-xs font-semibold text-[#C2410C] bg-[#FFF2EB] rounded-full hover:bg-[#FFE6D8] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="ll-press inline-flex items-center gap-1 px-3 h-8 text-xs font-semibold text-[#C2410C] bg-[#FFF2EB] rounded-full hover:bg-[#FFE6D8] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             Add
@@ -163,11 +163,11 @@ export const AccountsCarousel = memo(function AccountsCarousel({
         </div>
       </div>
 
-      {/* Horizontal Wallet-style Account Cards (visible immediately on Home) */}
+      {/* Horizontal Wallet-style Account Cards (edge-to-edge swipe on mobile) */}
       <div
         ref={scrollerRef}
         onScroll={syncScrollState}
-        className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 no-scrollbar pb-0.5 -mx-3 px-3 sm:mx-0 sm:px-0"
+        className="flex overflow-x-auto snap-x snap-mandatory gap-3 no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0"
       >
         {accounts.map((acc) => {
           const accEntries = entriesByAccount.get(acc.id) ?? [];
@@ -188,16 +188,16 @@ export const AccountsCarousel = memo(function AccountsCarousel({
             <article
               key={acc.id}
               data-account-card="true"
-              className={`ll-card-play snap-start shrink-0 w-[68%] sm:w-[calc(33.333%-7px)] rounded-2xl border relative overflow-hidden ${
+              className={`ll-card-play snap-start shrink-0 w-[72%] sm:w-[calc(33.333%-8px)] rounded-[24px] border relative overflow-hidden ${
                 isSelected
-                  ? 'll-glass-card border-[#FF5500] ring-1 ring-[#FF5500]/25'
+                  ? 'bg-white border-[#FF5500] ring-1 ring-[#FF5500]/20'
                   : included
-                    ? 'll-glass-card hover:border-white/95'
-                    : 'bg-slate-50/60 border-slate-200/60 opacity-85 backdrop-blur-md'
+                    ? 'bg-white border-slate-200/80 hover:border-slate-300'
+                    : 'bg-slate-50/70 border-slate-200/60 opacity-80'
               }`}
               style={{
                 backgroundImage: included
-                  ? `radial-gradient(80% 70% at 100% 0%, ${acc.color}1C 0%, transparent 65%)`
+                  ? `radial-gradient(85% 75% at 100% 0%, ${acc.color}16 0%, transparent 65%)`
                   : undefined,
               }}
             >

@@ -125,28 +125,28 @@ export function SettingsPanel({
   };
 
   return (
-    <div className="space-y-5 max-w-2xl">
+    <div className="space-y-6 max-w-2xl">
       {/* Preferences Group */}
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <h2 className="px-3 text-xs font-medium text-slate-500 uppercase tracking-wider">
           Preferences
         </h2>
-        <section className="bg-white border border-slate-200/80 rounded-2xl divide-y divide-slate-100 overflow-hidden">
-          <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <section className="bg-white border border-slate-200/80 rounded-3xl divide-y divide-slate-100 overflow-hidden">
+          <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <label
                 htmlFor="settings-currency-select"
-                className="block text-[14px] font-medium text-slate-900"
+                className="block text-[15px] font-medium text-slate-900"
               >
                 Display currency
               </label>
-              <p className="text-xs text-slate-500">Applied across all totals and charts.</p>
+              <p className="text-xs text-slate-500 mt-0.5">Applied across all totals and charts.</p>
             </div>
             <select
               id="settings-currency-select"
               value={currency}
               onChange={(e) => void onChangeCurrency(e.target.value as CurrencyCode)}
-              className="w-full sm:w-60 px-3 h-10 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#FF5500]/25 focus:border-[#FF5500]"
+              className="w-full sm:w-60 px-3.5 h-11 text-xs font-medium text-slate-900 bg-slate-50 border border-slate-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#FF5500]/25 focus:border-[#FF5500]"
             >
               {CURRENCIES.map((code) => (
                 <option key={code} value={code}>
@@ -156,12 +156,12 @@ export function SettingsPanel({
             </select>
           </div>
 
-          <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="text-[14px] font-medium text-slate-900">Appearance</p>
-              <p className="text-xs text-slate-500">Light, charcoal dark, or true black.</p>
+              <p className="text-[15px] font-medium text-slate-900">Appearance</p>
+              <p className="text-xs text-slate-500 mt-0.5">Porcelain light, obsidian dark, or AMOLED.</p>
             </div>
-            <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-xl sm:w-64">
+            <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-full sm:w-64">
               {(
                 [
                   { id: 'light', label: 'Light', Icon: Sun },
@@ -175,7 +175,7 @@ export function SettingsPanel({
                     key={id}
                     type="button"
                     onClick={() => onChangeThemeMode(id)}
-                    className={`flex-1 h-8.5 px-2.5 inline-flex items-center justify-center gap-1 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`ll-press flex-1 h-9 px-2.5 inline-flex items-center justify-center gap-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                       active
                         ? 'bg-white text-slate-900 shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'

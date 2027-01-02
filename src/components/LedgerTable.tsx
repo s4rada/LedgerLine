@@ -425,8 +425,8 @@ export const LedgerTable = memo(function LedgerTable({
     >
       {/* Section Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-        <div className="flex items-baseline gap-2 min-w-0">
-          <h2 className="text-[15px] font-semibold text-slate-900 tracking-tight">Activity</h2>
+        <div className="flex items-baseline gap-2.5 min-w-0">
+          <h2 className="font-editorial text-[20px] font-semibold text-slate-900 tracking-[-0.02em]">Activity</h2>
           {selectedAccountId !== 'all' && (
             <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
               <span className="truncate font-medium text-slate-600">
