@@ -136,6 +136,7 @@ html.amoled {
   html {
     background-color: var(--ll-bg);
     overscroll-behavior-y: contain;
+    overflow-x: clip;
   }
 
   body {
@@ -149,6 +150,7 @@ html.amoled {
     );
     color: var(--ll-text);
     overscroll-behavior-y: contain;
+    overflow-x: clip;
   }
 
   h1,
@@ -359,63 +361,8 @@ html.dark .calendar-glass-bg {
 }
 
 /* ==========================================================================
-   Ambient Light Stage & Layered Glass Material System
+   Ambient Light Stage & Layered Glass Material System (Zero Idle GPU Overhead)
    ========================================================================== */
-@keyframes ll-orb-drift-a {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(26px, -18px, 0) scale(1.09);
-  }
-}
-
-@keyframes ll-orb-drift-b {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(-24px, 22px, 0) scale(1.08);
-  }
-}
-
-@keyframes ll-hero-sheen {
-  0%,
-  100% {
-    transform: translate3d(-6%, 0, 0) scale(1);
-    opacity: 0.72;
-  }
-  50% {
-    transform: translate3d(6%, -4%, 0) scale(1.08);
-    opacity: 0.95;
-  }
-}
-
-@keyframes ll-nav-bounce {
-  0% {
-    transform: scale(0.86) translate3d(0, 2px, 0);
-  }
-  55% {
-    transform: scale(1.12) translate3d(0, -2px, 0);
-  }
-  100% {
-    transform: scale(1.04) translate3d(0, -0.5px, 0);
-  }
-}
-
-@keyframes ll-stagger-rise {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.978);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
 .ll-ambient-stage {
   background:
     radial-gradient(68% 48% at 12% 4%, var(--ll-orb-1) 0%, transparent 66%),
@@ -424,62 +371,24 @@ html.dark .calendar-glass-bg {
     var(--ll-bg);
 }
 
-.ll-ambient-orb {
-  position: fixed;
-  border-radius: 9999px;
-  pointer-events: none;
-  filter: blur(56px);
-  will-change: transform;
-  z-index: 0;
-}
-
-.ll-ambient-orb-1 {
-  width: min(56vw, 420px);
-  height: min(56vw, 420px);
-  top: -60px;
-  left: -80px;
-  background: var(--ll-orb-1);
-  animation: ll-orb-drift-a 14s ease-in-out infinite;
-}
-
-.ll-ambient-orb-2 {
-  width: min(50vw, 380px);
-  height: min(50vw, 380px);
-  top: 22%;
-  right: -90px;
-  background: var(--ll-orb-2);
-  animation: ll-orb-drift-b 18s ease-in-out infinite;
-}
-
-.ll-ambient-orb-3 {
-  width: min(52vw, 360px);
-  height: min(52vw, 360px);
-  bottom: 4%;
-  left: 22%;
-  background: var(--ll-orb-3);
-  animation: ll-orb-drift-a 21s ease-in-out infinite reverse;
-}
-
 .ll-cover-ambient-glow {
   background:
-    radial-gradient(54% 62% at 68% 36%, rgba(255, 206, 150, 0.42) 0%, transparent 68%),
-    radial-gradient(48% 58% at 18% 72%, rgba(255, 118, 46, 0.34) 0%, transparent 72%);
-  animation: ll-hero-sheen 11s ease-in-out infinite;
-  will-change: transform, opacity;
+    radial-gradient(54% 62% at 68% 36%, rgba(255, 206, 150, 0.38) 0%, transparent 68%),
+    radial-gradient(48% 58% at 18% 72%, rgba(255, 118, 46, 0.3) 0%, transparent 72%);
 }
 
 .ll-glass-card {
   background: var(--ll-glass-bg);
-  backdrop-filter: blur(22px) saturate(175%);
-  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   border: 1px solid var(--ll-glass-border);
   box-shadow: var(--ll-glass-shadow);
 }
 
 .ll-glass-surface {
   background: var(--ll-glass-bg-strong);
-  backdrop-filter: blur(26px) saturate(185%);
-  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   border-top: 1px solid var(--ll-glass-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
@@ -490,8 +399,8 @@ html.dark .ll-glass-surface {
 
 .ll-glass-chip {
   background: rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(16px) saturate(165%);
-  -webkit-backdrop-filter: blur(16px) saturate(165%);
+  backdrop-filter: blur(10px) saturate(135%);
+  -webkit-backdrop-filter: blur(10px) saturate(135%);
   border: 1px solid rgba(255, 255, 255, 0.38);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.45),
@@ -583,21 +492,9 @@ html.dark .ll-ambient-stage main div.bg-white.rounded-2xl {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
-/* Playful staggered entrance choreography */
+/* Fast unified view entrance (no multi-step stagger delay) */
 .ll-stagger > * {
-  animation: ll-stagger-rise 320ms var(--ll-spring-soft) both;
-}
-.ll-stagger > *:nth-child(2) {
-  animation-delay: 45ms;
-}
-.ll-stagger > *:nth-child(3) {
-  animation-delay: 90ms;
-}
-.ll-stagger > *:nth-child(4) {
-  animation-delay: 135ms;
-}
-.ll-stagger > *:nth-child(5) {
-  animation-delay: 180ms;
+  animation: ll-view-enter 140ms var(--ll-spring-soft) both;
 }
 
 .ll-glass-orange {
@@ -619,16 +516,15 @@ html.dark .ll-ambient-stage main div.bg-white.rounded-2xl {
 .ll-glass-nav {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(255, 255, 255, 0.64) 100%
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(255, 255, 255, 0.72) 100%
   );
-  backdrop-filter: blur(28px) saturate(195%);
-  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
   border: 1px solid rgba(255, 255, 255, 0.88);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 16px 38px -12px rgba(15, 23, 42, 0.24),
-    0 2px 12px -2px rgba(255, 85, 0, 0.1);
+    0 12px 30px -12px rgba(15, 23, 42, 0.22);
 }
 
 .ll-glass-nav-active {
@@ -643,7 +539,7 @@ html.dark .ll-ambient-stage main div.bg-white.rounded-2xl {
 }
 
 .ll-nav-icon-active {
-  animation: ll-nav-bounce 320ms var(--ll-spring) both;
+  transform: scale(1.04) translate3d(0, -0.5px, 0);
 }
 
 .ll-fab-log {
@@ -823,33 +719,31 @@ input.ll-amount-input::-webkit-inner-spin-button {
 }
 
 .ll-backdrop {
-  animation: ll-fade-in 140ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: ll-fade-in 110ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
 .ll-sheet {
-  animation: ll-sheet-up 190ms cubic-bezier(0.32, 0.72, 0, 1) both;
-  will-change: transform, opacity;
+  animation: ll-sheet-up 150ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
 @media (min-width: 640px) {
   .ll-sheet {
-    animation: ll-modal-pop 170ms cubic-bezier(0.32, 0.72, 0, 1) both;
+    animation: ll-modal-pop 140ms cubic-bezier(0.32, 0.72, 0, 1) both;
   }
 }
 
 .ll-view {
-  animation: ll-view-enter 280ms var(--ll-spring-soft) both;
+  animation: ll-view-enter 140ms var(--ll-spring-soft) both;
 }
 
 .ll-toast {
-  animation: ll-toast-up 260ms var(--ll-spring) both;
-  will-change: transform, opacity;
+  animation: ll-toast-up 180ms var(--ll-spring) both;
 }
 
 @keyframes ll-card-pull-up {
   0% {
-    opacity: 0.72;
-    transform: translate3d(0, 56px, 0) scale(0.955);
+    opacity: 0.78;
+    transform: translate3d(0, 42px, 0) scale(0.965);
   }
   100% {
     opacity: 1;
@@ -858,16 +752,15 @@ input.ll-amount-input::-webkit-inner-spin-button {
 }
 
 .ll-card-pull-up {
-  animation: ll-card-pull-up 340ms var(--ll-ease-ios) both;
-  will-change: transform, opacity;
+  animation: ll-card-pull-up 210ms var(--ll-ease-ios) both;
 }
 
 .ll-slide-next {
-  animation: ll-slide-next 220ms var(--ll-spring-soft) both;
+  animation: ll-slide-next 160ms var(--ll-spring-soft) both;
 }
 
 .ll-slide-prev {
-  animation: ll-slide-prev 220ms var(--ll-spring-soft) both;
+  animation: ll-slide-prev 160ms var(--ll-spring-soft) both;
 }
 
 /* Playful tactile GPU spring feedback */
@@ -1095,102 +988,13 @@ html.ll-theme-switching article {
   will-change: opacity;
 }
 
-/* ==========================================================================
-   Fluid Circle Reveal Transition (Apple-style spatial continuity)
-   ========================================================================== */
-.ll-nova-nav-pinned {
-  view-transition-name: ll-bottom-nav;
-}
-
+/* Snappy non-blocking nav interaction rules */
 .ll-nav-btn {
   position: relative;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-}
-
-@keyframes ll-fluid-circle-in {
-  0% {
-    clip-path: circle(0px at var(--ll-reveal-x, 50vw) var(--ll-reveal-y, 92vh));
-    transform: scale(1.032);
-    opacity: 0.92;
-  }
-  18% {
-    opacity: 1;
-  }
-  100% {
-    clip-path: circle(var(--ll-reveal-r, 140vmax) at var(--ll-reveal-x, 50vw) var(--ll-reveal-y, 92vh));
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
-@keyframes ll-fluid-old-recede {
-  from {
-    transform: scale(1);
-    opacity: 1;
-    filter: brightness(1);
-  }
-  to {
-    transform: scale(0.985);
-    opacity: 0.86;
-    filter: brightness(0.94);
-  }
-}
-
-html.ll-nova-reveal::view-transition,
-html.ll-nova-reveal::view-transition-group(*),
-html.ll-nova-reveal::view-transition-image-pair(*),
-html.ll-nova-reveal::view-transition-old(*),
-html.ll-nova-reveal::view-transition-new(*) {
-  pointer-events: none;
-}
-
-html.ll-nova-reveal::view-transition-old(root),
-html.ll-nova-reveal::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-  will-change: transform, clip-path, opacity;
-}
-
-html.ll-nova-reveal::view-transition-old(root) {
-  z-index: 1;
-  transform-origin: var(--ll-reveal-x, 50vw) var(--ll-reveal-y, 92vh);
-  animation: ll-fluid-old-recede var(--ll-reveal-dur, 280ms) cubic-bezier(0.32, 0.72, 0, 1) both;
-}
-
-html.ll-nova-reveal::view-transition-new(root) {
-  z-index: 2;
-  transform-origin: var(--ll-reveal-x, 50vw) var(--ll-reveal-y, 92vh);
-  animation: ll-fluid-circle-in var(--ll-reveal-dur, 280ms) cubic-bezier(0.32, 0.72, 0, 1) both;
-}
-
-html.ll-nova-reveal::view-transition-group(ll-bottom-nav) {
-  z-index: 100;
-  animation: none;
-}
-
-html.ll-nova-reveal::view-transition-old(ll-bottom-nav),
-html.ll-nova-reveal::view-transition-new(ll-bottom-nav) {
-  animation: none;
-}
-
-/* Keep incoming tab content crisp & fully opaque inside the reveal snapshot */
-html.ll-nova-reveal .ll-view {
-  animation: none !important;
-  opacity: 1 !important;
-  transform: none !important;
-}
-
-/* Quiet neutral radial veil fallback (browsers without View Transitions API) */
-.ll-nova-fallback-wipe {
-  position: fixed;
-  inset: 0;
-  z-index: 39;
-  pointer-events: none;
-  background-color: var(--ll-bg);
-  will-change: clip-path, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {

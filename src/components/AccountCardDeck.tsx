@@ -5,16 +5,12 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
-  Check,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Trash2,
   Wifi,
 } from 'lucide-react';
 import {
@@ -42,37 +38,26 @@ interface AccountCardDeckProps {
   entriesByAccount: Map<string, LedgerEntry[]>;
   currency: CurrencyCode;
   selectedAccountId: string | 'all';
+  onFrontAccountChange?: (account: Account | null) => void;
   onOpenDetail: (account: Account) => void;
-  onToggleInclude: (accountId: string, nextValue: boolean) => Promise<void>;
-  onLogPurchase: (accountId: string) => void;
-  onAdjustBalance: (account: Account) => void;
-  onEditAccount: (account: Account) => void;
-  onDeleteAccount: (accountId: string) => Promise<void>;
 }
 
 const MAX_VISIBLE_PEEK = 5;
-const PEEK_STEP_PX = 36;
+const PEEK_STEP_PX = 42;
 
 export const AccountCardDeck = memo(function AccountCardDeck({
   accounts,
   entriesByAccount,
   currency,
   selectedAccountId,
+  onFrontAccountChange,
   onOpenDetail,
-  onToggleInclude,
-  onLogPurchase,
-  onAdjustBalance,
-  onEditAccount,
-  onDeleteAccount,
 }: AccountCardDeckProps) {
   const [deckOrder, setDeckOrder] = useState<string[]>(() => accounts.map((a) => a.id));
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [shufflingOut, setShufflingOut] = useState<{ id: string; dir: 1 | -1 | 'down' } | null>(null);
   const [pullingUpId, setPullingUpId] = useState<string | null>(null);
-  const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   const dragRef = useRef<{
     active: boolean;
@@ -143,71 +128,80 @@ export const AccountCardDeck = memo(function AccountCardDeck({
   const frontAccount = orderedAccounts[0] ?? null;
 
   useEffect(() => {
-    setConfirmDelete(false);
-  }, [frontAccount?.id]);
+    onFrontAccountChange?.(frontAccount);
+  }, [frontAccount, onFrontAccountChange]);
+
+  const flushPendingShuffle = useCallback(() => {
+    if (shuffleTimerRef.current !== null) {
+      window.clearTimeout(shuffleTimerRef.current);
+      shuffleTimerRef.current = null;
+    }
+    setShufflingOut((current) => {
+      if (current) {
+        setDeckOrder((prev) => (prev.length > 1 ? [...prev.slice(1), prev[0]] : prev));
+      }
+      return null;
+    });
+  }, []);
 
   const cycleNext = useCallback(
     (dir: 1 | -1 | 'down' = 1) => {
-      if (orderedAccounts.length <= 1 || shufflingOut || pullingUpId) return;
+      if (orderedAccounts.length <= 1) return;
+      flushPendingShuffle();
       const topId = orderedAccounts[0].id;
       setShufflingOut({ id: topId, dir });
       setDragOffset({ x: 0, y: 0 });
       setIsDragging(false);
 
-      if (shuffleTimerRef.current !== null) window.clearTimeout(shuffleTimerRef.current);
       shuffleTimerRef.current = window.setTimeout(() => {
         shuffleTimerRef.current = null;
-        setDeckOrder((prev) => {
-          if (prev.length <= 1) return prev;
-          return [...prev.slice(1), prev[0]];
-        });
+        setDeckOrder((prev) => (prev.length <= 1 ? prev : [...prev.slice(1), prev[0]]));
         setShufflingOut(null);
-      }, 220);
+      }, 170);
     },
-    [orderedAccounts, shufflingOut, pullingUpId],
+    [orderedAccounts, flushPendingShuffle],
   );
 
   const cyclePrev = useCallback(() => {
-    if (orderedAccounts.length <= 1 || shufflingOut || pullingUpId) return;
+    if (orderedAccounts.length <= 1) return;
+    flushPendingShuffle();
     setDragOffset({ x: 0, y: 0 });
     setIsDragging(false);
     setDeckOrder((prev) => {
       if (prev.length <= 1) return prev;
       return [prev[prev.length - 1], ...prev.slice(0, prev.length - 1)];
     });
-  }, [orderedAccounts.length, shufflingOut, pullingUpId]);
+  }, [orderedAccounts.length, flushPendingShuffle]);
 
   const bringToFront = useCallback(
     (accountId: string) => {
-      if (shufflingOut || pullingUpId) return;
+      flushPendingShuffle();
+      setPullingUpId(null);
       setDeckOrder((prev) => {
         if (prev[0] === accountId) return prev;
         return [accountId, ...prev.filter((id) => id !== accountId)];
       });
     },
-    [shufflingOut, pullingUpId],
+    [flushPendingShuffle],
   );
 
   const triggerPullUp = useCallback(
     (account: Account) => {
-      if (pullingUpId || shufflingOut) return;
+      flushPendingShuffle();
       setDragOffset({ x: 0, y: 0 });
       setIsDragging(false);
       setPullingUpId(account.id);
-
       if (pullTimerRef.current !== null) window.clearTimeout(pullTimerRef.current);
-      pullTimerRef.current = window.setTimeout(() => {
-        pullTimerRef.current = null;
-        setPullingUpId(null);
-        onOpenDetail(account);
-      }, 250);
+      pullTimerRef.current = null;
+      onOpenDetail(account);
     },
-    [pullingUpId, shufflingOut, onOpenDetail],
+    [flushPendingShuffle, onOpenDetail],
   );
 
   const handleFrontPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
-    if (shufflingOut || pullingUpId) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (shufflingOut) flushPendingShuffle();
+    setPullingUpId(null);
     dragRef.current = {
       active: true,
       pointerId: e.pointerId,
@@ -241,8 +235,8 @@ export const AccountCardDeck = memo(function AccountCardDeck({
       d.moved = true;
     }
 
-    const nextY = dy < 0 ? Math.max(-130, dy * 0.72) : Math.min(125, dy * 0.78);
-    const nextX = Math.max(-220, Math.min(220, dx));
+    const nextY = dy < 0 ? Math.max(-140, dy * 0.72) : Math.min(130, dy * 0.78);
+    const nextX = Math.max(-240, Math.min(240, dx));
     setDragOffset({ x: nextX, y: nextY });
   };
 
@@ -290,40 +284,34 @@ export const AccountCardDeck = memo(function AccountCardDeck({
     setIsDragging(false);
   };
 
-  const handleToggleInclude = async (acc: Account) => {
-    setTogglingId(acc.id);
-    try {
-      await onToggleInclude(acc.id, !isAccountIncluded(acc));
-    } finally {
-      setTogglingId(null);
-    }
-  };
-
-  const handleConfirmDelete = async (accountId: string) => {
-    setDeleting(true);
-    try {
-      await onDeleteAccount(accountId);
-      setConfirmDelete(false);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   if (orderedAccounts.length === 0) return null;
 
   const visibleStackCount = Math.min(orderedAccounts.length, MAX_VISIBLE_PEEK);
   const stackTopPaddingPx = (visibleStackCount - 1) * PEEK_STEP_PX;
   const stackItems = orderedAccounts.slice(0, visibleStackCount).reverse();
-  const frontIncluded = frontAccount ? isAccountIncluded(frontAccount) : false;
+
+  // Tall immersive card height so the deck anchors flush to the bottom edge (~3/4 of screen height)
+  const cardHeightCss = 'clamp(296px, 46dvh, 420px)';
 
   return (
-    <div className="max-w-lg mx-auto w-full flex flex-col gap-3.5 select-none">
-      {/* Stacked Vibrant Bank Card Deck */}
+    <div
+      className="w-full max-w-[540px] mx-auto px-2.5 sm:px-0 select-none"
+      style={
+        {
+          '--ll-deck-card-h': cardHeightCss,
+        } as CSSProperties
+      }
+    >
       <div
-        className="relative w-full transition-[padding-top] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+        className="relative w-full mx-auto transition-[padding-top] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
         style={{ paddingTop: `${stackTopPaddingPx}px` }}
       >
-        <div className="aspect-[1.62/1] w-full pointer-events-none" aria-hidden="true" />
+        {/* Explicit height spacer (avoids iOS WebKit aspect-ratio + absolute inset-x drift) */}
+        <div
+          className="w-full pointer-events-none"
+          style={{ height: 'var(--ll-deck-card-h)' }}
+          aria-hidden="true"
+        />
 
         {stackItems.map((acc) => {
           const depth = orderedAccounts.findIndex((a) => a.id === acc.id);
@@ -339,8 +327,8 @@ export const AccountCardDeck = memo(function AccountCardDeck({
           const visualDepth =
             shufflingOut && !isFront ? Math.max(0, depth - 1) : depth;
           const translateYBase = -visualDepth * PEEK_STEP_PX;
-          const scaleBase = 1 - visualDepth * 0.036;
-          const brightnessBase = theme.isLight ? 1 - visualDepth * 0.045 : 1 - visualDepth * 0.06;
+          const scaleBase = 1 - visualDepth * 0.032;
+          const brightnessBase = theme.isLight ? 1 - visualDepth * 0.04 : 1 - visualDepth * 0.055;
 
           let transform = `translate3d(0px, ${translateYBase}px, 0px) scale(${scaleBase})`;
           let opacity = 1;
@@ -351,23 +339,23 @@ export const AccountCardDeck = memo(function AccountCardDeck({
 
           if (isFront) {
             if (isPullingThis) {
-              transform = 'translate3d(0px, -64px, 0px) scale(1.045)';
+              transform = 'translate3d(0px, -68px, 0px) scale(1.035)';
               opacity = 0.96;
               zIndex = 60;
               transition = 'transform 240ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease';
             } else if (isShufflingThis) {
               const dir = shufflingOut.dir;
               if (dir === 'down') {
-                transform = 'translate3d(0px, 130px, 0px) scale(0.88) rotate(-2deg)';
+                transform = 'translate3d(0px, 140px, 0px) scale(0.88) rotate(-2deg)';
               } else {
-                transform = `translate3d(${dir * 290}px, 24px, 0px) scale(0.86) rotate(${dir * 12}deg)`;
+                transform = `translate3d(${dir * 320}px, 28px, 0px) scale(0.86) rotate(${dir * 12}deg)`;
               }
               opacity = 0;
               zIndex = 5;
               transition = 'transform 210ms cubic-bezier(0.4, 0, 0.2, 1), opacity 190ms ease';
             } else if (isDragging) {
-              const rot = (dragOffset.x / 220) * 8;
-              const scaleDrag = dragOffset.y < 0 ? 1 + Math.min(0.03, Math.abs(dragOffset.y) / 1800) : 1;
+              const rot = (dragOffset.x / 240) * 7.5;
+              const scaleDrag = dragOffset.y < 0 ? 1 + Math.min(0.025, Math.abs(dragOffset.y) / 2000) : 1;
               transform = `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0px) scale(${scaleDrag}) rotate(${rot.toFixed(2)}deg)`;
               transition = 'none';
             }
@@ -420,12 +408,13 @@ export const AccountCardDeck = memo(function AccountCardDeck({
                   cyclePrev();
                 }
               }}
-              className={`absolute left-0 right-0 bottom-0 aspect-[1.62/1] rounded-[24px] p-5 sm:p-6 flex flex-col justify-between overflow-hidden will-change-transform outline-none focus-visible:ring-2 focus-visible:ring-[#FF5500] focus-visible:ring-offset-2 ${ink} ${
+              className={`absolute inset-x-0 bottom-0 w-full rounded-t-[30px] rounded-b-none sm:rounded-b-[30px] px-6 sm:px-7 pt-5 pb-[calc(98px+env(safe-area-inset-bottom))] lg:pb-8 flex flex-col justify-between overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-[#FF5500] focus-visible:ring-offset-2 ${ink} ${
                 isFront
                   ? 'cursor-grab active:cursor-grabbing touch-none'
                   : 'cursor-pointer hover:brightness-105'
               }`}
               style={{
+                height: 'var(--ll-deck-card-h)',
                 background: theme.background,
                 boxShadow: theme.shadow,
                 transform,
@@ -436,67 +425,70 @@ export const AccountCardDeck = memo(function AccountCardDeck({
                 transformOrigin: 'center bottom',
               }}
             >
-              {/* Subtle glass sheen */}
+              {/* Tactile specular sheen */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-[linear-gradient(128deg,rgba(255,255,255,0.22)_0%,rgba(255,255,255,0)_44%,rgba(0,0,0,0.06)_100%)]"
+                className="pointer-events-none absolute inset-0 bg-[linear-gradient(128deg,rgba(255,255,255,0.24)_0%,rgba(255,255,255,0)_42%,rgba(0,0,0,0.08)_100%)]"
               />
 
-              {/* Top peeking edge */}
+              {/* Top peeking edge (visible on all fanned cards) */}
               <div className="relative z-10 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-[12px] font-semibold tracking-tight truncate">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[13px] sm:text-[14px] font-semibold tracking-tight truncate">
                     {acc.name}
                   </span>
                   {acc.institution.trim() && (
-                    <span className={`text-[11px] truncate hidden sm:inline ${inkMuted}`}>
+                    <span className={`text-[12px] truncate hidden sm:inline ${inkMuted}`}>
                       · {acc.institution}
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className={`font-mono text-[11px] font-medium tabular-nums ${inkMuted}`}>
-                    {isFront ? `•••• ${suffix}` : formatMoney(acc.currentBalance, currency, { compact: true })}
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={`font-mono text-[12px] font-medium tabular-nums ${inkMuted}`}>
+                    {isFront
+                      ? `•••• ${suffix}`
+                      : formatMoney(acc.currentBalance, currency, { compact: true })}
                   </span>
                   {isFront && (
-                    <Wifi className={`w-3.5 h-3.5 rotate-90 ${inkMuted}`} aria-hidden="true" />
+                    <Wifi className={`w-4 h-4 rotate-90 ${inkMuted}`} aria-hidden="true" />
                   )}
                 </div>
               </div>
 
-              {/* Middle: EMV chip + Editorial serif balance */}
-              <div className="relative z-10 flex items-center gap-3 my-auto">
-                <div
-                  aria-hidden="true"
-                  className={`w-9 h-6 rounded-[5px] border shrink-0 grid grid-cols-2 grid-rows-2 overflow-hidden ${chipBorder}`}
-                >
-                  <div className={`border-r border-b ${chipLine}`} />
-                  <div className={`border-b ${chipLine}`} />
-                  <div className={`border-r ${chipLine}`} />
-                  <div />
-                </div>
-                <div className="min-w-0">
-                  <p className={`text-[10px] font-medium uppercase tracking-[0.12em] truncate ${inkMuted}`}>
+              {/* Center: bold EMV chip + oversized editorial balance numeral */}
+              <div className="relative z-10 flex flex-col gap-3.5 my-auto pt-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div
+                    aria-hidden="true"
+                    className={`w-11 h-8 rounded-[6px] border shrink-0 grid grid-cols-2 grid-rows-2 overflow-hidden ${chipBorder}`}
+                  >
+                    <div className={`border-r border-b ${chipLine}`} />
+                    <div className={`border-b ${chipLine}`} />
+                    <div className={`border-r ${chipLine}`} />
+                    <div />
+                  </div>
+                  <p className={`text-[10px] font-semibold uppercase tracking-[0.14em] truncate ${inkMuted}`}>
                     {acc.institution.trim() || ACCOUNT_TYPE_LABELS[acc.type]}
                     {!included ? ' · Excluded' : ''}
                   </p>
-                  <p className="ll-editorial-num text-[28px] sm:text-[34px] font-semibold leading-tight truncate">
-                    {formatMoney(acc.currentBalance, currency)}
-                  </p>
                 </div>
+
+                <p className="ll-editorial-num text-[38px] min-[390px]:text-[44px] sm:text-[48px] font-semibold leading-[1.02] tracking-[-0.03em] truncate">
+                  {formatMoney(acc.currentBalance, currency)}
+                </p>
               </div>
 
-              {/* Bottom edge: compact variance + slim meter */}
-              <div className="relative z-10 space-y-1.5">
-                <div className={`flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums ${inkMuted}`}>
+              {/* Safe lower band (comfortably above floating bottom nav pill) */}
+              <div className="relative z-10 space-y-2">
+                <div className={`flex items-center justify-between gap-2 text-[12px] font-mono tabular-nums ${inkMuted}`}>
                   {acc.trackStartingTotal === false ? (
                     <span className="font-sans">Live total</span>
                   ) : (
                     <span className="inline-flex items-center gap-0.5 truncate">
                       {m.deltaAmount > 0.004 ? (
-                        <ArrowUpRight className="w-3 h-3 shrink-0" />
+                        <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
                       ) : m.deltaAmount < -0.004 ? (
-                        <ArrowDownRight className="w-3 h-3 shrink-0" />
+                        <ArrowDownRight className="w-3.5 h-3.5 shrink-0" />
                       ) : null}
                       {formatMoney(m.deltaAmount, currency, {
                         signed: true,
@@ -505,7 +497,7 @@ export const AccountCardDeck = memo(function AccountCardDeck({
                       ({formatPercent(m.deltaPercent, true)})
                     </span>
                   )}
-                  <span className="shrink-0">
+                  <span className="shrink-0 font-sans text-[11px] font-medium">
                     {m.status !== 'unconfigured'
                       ? `${m.usedPercentOfThreshold.toFixed(0)}% used`
                       : m.goalTarget !== null
@@ -514,7 +506,7 @@ export const AccountCardDeck = memo(function AccountCardDeck({
                   </span>
                 </div>
                 {m.status !== 'unconfigured' && (
-                  <div className={`h-[2.5px] w-full rounded-full overflow-hidden ${barTrack}`}>
+                  <div className={`h-[3px] w-full rounded-full overflow-hidden ${barTrack}`}>
                     <div
                       className="h-full rounded-full transition-[width] duration-300"
                       style={{ width: `${clampedBar}%`, backgroundColor: barFill }}
@@ -526,73 +518,6 @@ export const AccountCardDeck = memo(function AccountCardDeck({
           );
         })}
       </div>
-
-      {/* Single Ultra-Compact Action Row for Front Card (No Shuffle Bar, Zero Redundancy) */}
-      {frontAccount && (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onLogPurchase(frontAccount.id)}
-            className="ll-press flex-1 h-10.5 inline-flex items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold text-white bg-[#FF5500] hover:bg-[#E04A00] cursor-pointer"
-          >
-            <Plus className="w-4 h-4" strokeWidth={2.5} />
-            Log
-          </button>
-          <button
-            type="button"
-            onClick={() => onAdjustBalance(frontAccount)}
-            className="ll-press flex-1 h-10.5 inline-flex items-center justify-center gap-1.5 rounded-full text-[13px] font-medium text-slate-800 bg-white border border-slate-200/80 hover:bg-slate-50 cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Balance
-          </button>
-          <button
-            type="button"
-            disabled={togglingId === frontAccount.id}
-            onClick={() => handleToggleInclude(frontAccount)}
-            aria-pressed={frontIncluded}
-            aria-label={frontIncluded ? `Exclude ${frontAccount.name} from total` : `Include ${frontAccount.name} in total`}
-            title={frontIncluded ? 'Included in total' : 'Excluded from total'}
-            className={`ll-press w-10.5 h-10.5 inline-flex items-center justify-center rounded-full border transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
-              frontIncluded
-                ? 'text-[#FF5500] bg-[#FFF2EB] border-[#FFD0B8]'
-                : 'text-slate-400 bg-white border-slate-200/80 hover:bg-slate-50'
-            }`}
-          >
-            <Check className="w-4 h-4" strokeWidth={2.5} />
-          </button>
-          <button
-            type="button"
-            onClick={() => onEditAccount(frontAccount)}
-            aria-label={`Edit ${frontAccount.name}`}
-            title="Edit account"
-            className="ll-press w-10.5 h-10.5 inline-flex items-center justify-center rounded-full text-slate-700 bg-white border border-slate-200/80 hover:bg-slate-50 cursor-pointer shrink-0"
-          >
-            <Pencil className="w-4 h-4" />
-          </button>
-          {confirmDelete ? (
-            <button
-              type="button"
-              disabled={deleting}
-              onClick={() => void handleConfirmDelete(frontAccount.id)}
-              onBlur={() => setConfirmDelete(false)}
-              className="px-3 h-10.5 rounded-full text-xs font-semibold text-white bg-red-600 hover:bg-red-700 cursor-pointer disabled:opacity-50 shrink-0"
-            >
-              {deleting ? '...' : 'Confirm'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(true)}
-              aria-label={`Delete ${frontAccount.name}`}
-              title="Delete account"
-              className="ll-press w-10.5 h-10.5 inline-flex items-center justify-center rounded-full text-slate-500 bg-white border border-slate-200/80 hover:text-red-700 hover:bg-red-50 hover:border-red-200 cursor-pointer shrink-0"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-      )}
     </div>
   );
 });

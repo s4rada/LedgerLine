@@ -207,7 +207,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
   const [selectedAccountId, setSelectedAccountId] = useState<string | 'all'>('all');
   const [seeding, setSeeding] = useState(false);
 
-  // Gently preload lightweight tabs on idle (skipping heavy Recharts chunk until Analytics intent).
+  // Gently preload tab chunks on idle so every tab tap renders instantaneously.
   useEffect(() => {
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     if (conn?.saveData) return;
@@ -215,16 +215,18 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       void loadLedgerTable();
       void loadThresholdOverview();
       void loadSettingsPanel();
+      void loadCashflowInsightsCard();
+      void loadBudgetHistoryPanel();
     };
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
     if (typeof w.requestIdleCallback === 'function') {
-      const id = w.requestIdleCallback(warm, { timeout: 2500 });
+      const id = w.requestIdleCallback(warm, { timeout: 1500 });
       return () => w.cancelIdleCallback?.(id);
     }
-    const timer = window.setTimeout(warm, 1400);
+    const timer = window.setTimeout(warm, 900);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -234,6 +236,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    stopSpring();
     runNovaCircleReveal(originEl, () => {
       setActiveTab(nextTab);
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -480,18 +483,22 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     if (coverHeaderTintRef.current) {
       coverHeaderTintRef.current.style.opacity = isPullingDown ? '1' : (1 - p).toFixed(3);
     }
+    const intendedExpanded = isDraggingVerticalRef.current
+      ? !isPullingDown && p >= 0.5
+      : springTargetRef.current < 0;
+
     if (coverTopActionsRef.current) {
       const op = isPullingDown ? 1 : Math.max(0, 1 - p * 1.6);
       coverTopActionsRef.current.style.opacity = op.toFixed(3);
-      coverTopActionsRef.current.style.pointerEvents = p < 0.35 ? 'auto' : 'none';
+      coverTopActionsRef.current.style.pointerEvents = intendedExpanded ? 'none' : 'auto';
     }
     if (headerTopActionsRef.current) {
       const op = isPullingDown ? 0 : Math.max(0, Math.min(1, (p - 0.25) / 0.75));
       headerTopActionsRef.current.style.opacity = op.toFixed(3);
-      headerTopActionsRef.current.style.pointerEvents = p > 0.65 ? 'auto' : 'none';
+      headerTopActionsRef.current.style.pointerEvents = intendedExpanded ? 'auto' : 'none';
     }
     if (coverLogoBtnRef.current) {
-      coverLogoBtnRef.current.style.pointerEvents = rawT < 0.08 ? 'auto' : 'none';
+      coverLogoBtnRef.current.style.pointerEvents = intendedExpanded ? 'none' : 'auto';
     }
 
     // 2. Shared LEDGERLINE Logo — strictly lockstep with sheetShift & p
@@ -582,13 +589,13 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       }
     }
 
-    // 3. Lower Content Sheet — WELDED pixel-for-pixel to the orange cover bottom edge in BOTH directions!
+    // 3. Lower Content Sheet & Expanded Layer — immediately interactive toward target state (zero click lockout mid-transition)
     const bottomCardSection = bottomCardSectionRef.current;
     if (bottomCardSection) {
       bottomCardSection.style.transform =
         Math.abs(sheetShift) < 0.05 ? 'none' : `translate3d(0, ${sheetShift.toFixed(1)}px, 0)`;
       bottomCardSection.style.opacity = isPullingDown ? '1' : (1 - p).toFixed(3);
-      bottomCardSection.style.pointerEvents = isSplitRest ? 'auto' : 'none';
+      bottomCardSection.style.pointerEvents = intendedExpanded ? 'none' : 'auto';
     }
 
     const homeLayer = homeExpandedLayerRef.current;
@@ -599,7 +606,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
           ? 'none'
           : `translate3d(0, ${homeShift.toFixed(1)}px, 0)`;
       homeLayer.style.opacity = isPullingDown ? '0' : p.toFixed(3);
-      homeLayer.style.pointerEvents = isExpandedRest ? 'auto' : 'none';
+      homeLayer.style.pointerEvents = intendedExpanded ? 'auto' : 'none';
     }
   };
 
@@ -625,9 +632,9 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     }
     if (springRafRef.current !== null) return;
 
-    // Stiff critically damped spring — snaps crisply into place with zero lingering drift or overshoot
-    const STIFFNESS = 420;
-    const DAMPING = 41;
+    // Snappy critically damped spring — settles cleanly without lingering tail
+    const STIFFNESS = 620;
+    const DAMPING = 49;
     let lastTime = performance.now();
 
     const tick = (now: number) => {
@@ -655,7 +662,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       springVelRef.current = vel;
       paintTrack(pos, vel);
 
-      if (Math.abs(pos - target) < 0.35 && Math.abs(vel) < 4) {
+      if (Math.abs(pos - target) < 1 && Math.abs(vel) < 14) {
         springPosRef.current = target;
         springVelRef.current = 0;
         paintTrack(target, 0);
@@ -731,7 +738,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       if (homeMainRef.current) {
         homeMainRef.current.scrollTop = 0;
       }
-    }, 480);
+    }, 180);
     return () => {
       disposed = true;
       window.clearTimeout(timer);
@@ -1828,15 +1835,15 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     setLastSavedToast(null);
   };
 
-  const openAddAccount = () => {
+  const openAddAccount = useCallback(() => {
     setEditingAccount(null);
     setAccountModalOpen(true);
-  };
+  }, []);
 
-  const openEditAccount = (acc: Account) => {
+  const openEditAccount = useCallback((acc: Account) => {
     setEditingAccount(acc);
     setAccountModalOpen(true);
-  };
+  }, []);
 
   const openAddBudget = () => {
     setEditingBudget(null);
@@ -1933,16 +1940,21 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [uid, accounts.length, anyModalOpen, selectedAccountId, activeBudget]);
 
-  const openAccountsPopup = (initialAccountId: string | null = null) => {
+  const openAccountsPopup = useCallback((initialAccountId: string | null = null) => {
     setAccountsPopupInitialId(initialAccountId);
     setAccountsPopupOpen(true);
-  };
+  }, []);
 
   const handleBrandClick = () => {
-    setActiveTab('home');
+    stopSpring();
+    if (activeTab !== 'home') {
+      setActiveTab('home');
+      setHomeMode('split');
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      return;
+    }
     setHomeMode((prev) => (prev === 'split' ? 'expanded' : 'split'));
     goToHomePage('main');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   if (!authReady) {
@@ -2192,6 +2204,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                       <img
                         src={coverIllustration}
                         alt=""
+                        decoding="async"
                         className="w-full h-full object-cover object-[42%_12%] sm:object-contain sm:object-bottom sm:translate-x-[4%]"
                       />
                     </div>
@@ -2595,7 +2608,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                         entries={entries}
                         currency={coverCurrency}
                         selectedAccountId={selectedAccountId}
-                        onSelectDate={(iso) => setSelectedCalendarDate(iso)}
+                        onSelectDate={setSelectedCalendarDate}
                       />
                     </div>
                   </section>
@@ -2604,12 +2617,8 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
               <div
                 ref={homeExpandedLayerRef}
                 className="ll-ambient-stage absolute inset-0 flex flex-col overflow-hidden z-10"
-                style={{ opacity: 0, pointerEvents: 'none', willChange: 'transform, opacity' }}
+                style={{ opacity: 0, pointerEvents: 'none' }}
               >
-                {/* Ambient floating light orbs behind layered glass dashboard */}
-                <div aria-hidden="true" className="ll-ambient-orb ll-ambient-orb-1" />
-                <div aria-hidden="true" className="ll-ambient-orb ll-ambient-orb-2" />
-                <div aria-hidden="true" className="ll-ambient-orb ll-ambient-orb-3" />
 
                 {/* Exact header height spacer so scrollable dashboard starts cleanly below pinned orange header */}
                 <div
@@ -2685,6 +2694,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                             src="/src/assets/images/editorial_hero_light_1798863318213.jpg"
                             alt=""
                             aria-hidden="true"
+                            decoding="async"
                             referrerPolicy="no-referrer"
                             className="absolute inset-0 w-full h-full object-cover object-center opacity-70 scale-105 pointer-events-none select-none"
                           />
@@ -2819,7 +2829,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                           entries={entries}
                           currency={currency}
                           selectedAccountId={selectedAccountId}
-                          onSelectDate={(iso) => setSelectedCalendarDate(iso)}
+                          onSelectDate={setSelectedCalendarDate}
                         />
 
                         <AccountsCarousel
@@ -2904,36 +2914,28 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
             </div>
           </div>
         ) : (
-          <div className="relative ll-ambient-stage flex-1 flex flex-col min-h-[100dvh]">
-            <div aria-hidden="true" className="ll-ambient-orb ll-ambient-orb-1" />
-            <div aria-hidden="true" className="ll-ambient-orb ll-ambient-orb-2" />
-            <div aria-hidden="true" className="ll-ambient-orb ll-ambient-orb-3" />
-
-            {/* Standard Neon Orange Ledgerline Glass Header for other tabs */}
-            <header className="sticky top-0 z-30 ll-glass-orange pt-[env(safe-area-inset-top)] px-3 sm:px-6 shrink-0 border-x-0 border-t-0 rounded-none ll-elastic-header">
+          <div className="relative ll-ambient-stage flex-1 flex flex-col min-h-[100dvh] overflow-x-clip">
+            {/* Unified solid orange Ledgerline header welded to the top safe area */}
+            <header className="fixed top-0 inset-x-0 lg:left-52 z-40 bg-[#FF5500] pt-[env(safe-area-inset-top)] px-3 sm:px-6 shrink-0">
               <div className="h-11 sm:h-12 flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2 min-w-0">
                   <button
                     type="button"
                     onClick={handleBrandClick}
                     title="Return to 3/4 Ledgerline cover"
-                    className="ll-press text-white hover:text-white/90 transition-colors shrink-0 cursor-pointer"
+                    className="ll-press text-white hover:text-white/90 transition-colors shrink-0 cursor-pointer flex items-center"
                   >
-                    <LedgerlineLogo strokePx={1.85} className="text-[15px] sm:text-[17px]" />
+                    <LedgerlineLogo strokePx={2.5} className="text-[24px] sm:text-[26px]" />
                   </button>
-                  <span className="hidden sm:inline text-white/50">/</span>
-                  <span className="hidden sm:inline text-[11px] font-medium text-white/90 truncate whitespace-nowrap capitalize">
-                    {activeTab}
-                  </span>
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
                   <PWAInstallButton variant="header" />
-                  {accounts.length > 0 && activeTab !== 'settings' && (
+                  {accounts.length > 0 && activeTab !== 'settings' && activeTab !== 'accounts' && (
                     <button
                       type="button"
                       onClick={() => openLogPurchase()}
-                      className="ll-press inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-[#C2410C] bg-white rounded-full hover:bg-white/95 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="ll-press inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
                       Log
@@ -2942,7 +2944,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
                   <button
                     type="button"
                     onClick={openAddAccount}
-                    className="ll-press hidden sm:inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-white bg-white/18 border border-white/32 rounded-full hover:bg-white/28 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="ll-press hidden sm:inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     Add account
@@ -2951,7 +2953,19 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
               </div>
             </header>
 
-            <main key={activeTab} className="ll-view ll-stagger relative z-10 flex-1 w-full max-w-[1220px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-[calc(104px+env(safe-area-inset-bottom))] lg:pb-12 space-y-6">
+            {/* Exact header height spacer so content begins cleanly below the fixed orange header */}
+            <div aria-hidden="true" className="pt-[env(safe-area-inset-top)] shrink-0 pointer-events-none">
+              <div className="h-11 sm:h-12" />
+            </div>
+
+            <main
+              key={activeTab}
+              className={
+                activeTab === 'accounts' && accounts.length > 0 && !dataLoading
+                  ? 'll-view relative z-10 flex-1 w-full max-w-[1220px] mx-auto px-0 sm:px-6 pt-0 pb-0 flex flex-col'
+                  : 'll-view ll-stagger relative z-10 flex-1 w-full max-w-[1220px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-[calc(104px+env(safe-area-inset-bottom))] lg:pb-12 space-y-6'
+              }
+            >
               {dataError && (
                 <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-800">
                   {dataError.toLowerCase().includes('quota exceeded')
@@ -3257,7 +3271,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       </div>
 
       {/* Floating Left-Thumb Quick Log + iOS Liquid-Glass Bottom Dock */}
-      <div className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[408px] flex items-center gap-2.5 ll-nova-nav-pinned touch-manipulation select-none">
+      <div className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[408px] flex items-center gap-2.5 touch-manipulation select-none">
         {accounts.length > 0 && (
           <button
             type="button"

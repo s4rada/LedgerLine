@@ -15,14 +15,14 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
   const [forceReady, setForceReady] = useState(false);
   const [exiting, setExiting] = useState(false);
 
-  // Play the dynamic logo choreography immediately on cold launch
+  // Fast startup choreography (never traps the user on cold launch)
   useEffect(() => {
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const minMs = reduced ? 120 : 680;
+    const minMs = reduced ? 60 : 300;
     const timer = window.setTimeout(() => setMinTimeElapsed(true), minMs);
-    const safetyTimer = window.setTimeout(() => setForceReady(true), 2200);
+    const safetyTimer = window.setTimeout(() => setForceReady(true), 1200);
     return () => {
       window.clearTimeout(timer);
       window.clearTimeout(safetyTimer);
@@ -35,17 +35,23 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const exitMs = reduced ? 100 : 260;
+    const exitMs = reduced ? 60 : 150;
     const timer = window.setTimeout(() => {
       onDone?.();
     }, exitMs);
     return () => window.clearTimeout(timer);
   }, [ready, forceReady, minTimeElapsed, exiting, onDone]);
 
+  const dismissEarly = () => {
+    if (!ready || exiting) return;
+    setMinTimeElapsed(true);
+  };
+
   return (
     <div
       role="status"
       aria-label="Loading Ledgerline"
+      onPointerDown={dismissEarly}
       className={`fixed inset-0 z-[100] flex flex-col justify-center overflow-hidden bg-[#FF5500] select-none ${
         exiting ? 'll-splash-exit pointer-events-none' : 'opacity-100'
       }`}
@@ -59,8 +65,8 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
       {/* Centered hero lockup matching the Cover LedgerlineLogo geometry */}
       <div className="relative z-10 w-full px-5 sm:px-10">
         <div
-          className={`flex flex-col items-start transition-transform duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            exiting ? '-translate-y-4 scale-[0.98]' : 'translate-y-0 scale-100'
+          className={`flex flex-col items-start transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            exiting ? '-translate-y-3 scale-[0.985]' : 'translate-y-0 scale-100'
           }`}
         >
           <span
@@ -77,7 +83,7 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
                 <span key={`${char}-${idx}`} className="inline-block overflow-hidden py-[0.04em]">
                   <span
                     className="ll-splash-letter inline-block"
-                    style={{ animationDelay: `${idx * 24}ms` }}
+                    style={{ animationDelay: `${idx * 18}ms` }}
                   >
                     {char}
                   </span>
@@ -95,7 +101,7 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
                   <span key={`${char}-${idx}`} className="inline-block overflow-hidden py-[0.05em]">
                     <span
                       className="ll-splash-line-letter inline-block"
-                      style={{ animationDelay: `${120 + idx * 24}ms` }}
+                      style={{ animationDelay: `${80 + idx * 18}ms` }}
                     >
                       {char}
                     </span>
@@ -103,17 +109,14 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
                 ))}
               </span>
 
-              {/* Signature extending arrow with shaft draw + arrowhead snap + spark burst */}
+              {/* Signature extending arrow */}
               <span className="flex-1 flex items-center w-[62%] relative">
                 <span className="ll-splash-arrow-track flex-1 flex items-center relative origin-left">
                   <span
                     className="flex-1 bg-white rounded-l-full -mr-[0.5px] relative overflow-hidden"
                     style={{ height: '3.25px' }}
-                  >
-                    <span className="ll-splash-shimmer absolute inset-0" />
-                  </span>
+                  />
                   <span className="relative shrink-0 inline-flex items-center">
-                    <span className="ll-splash-spark absolute -right-1 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full pointer-events-none" />
                     <svg
                       viewBox="0 0 8 8"
                       preserveAspectRatio="xMaxYMid meet"
@@ -141,16 +144,6 @@ export function StartupSplash({ ready, onDone }: StartupSplashProps) {
             Track your finances
           </span>
         </div>
-      </div>
-
-      {/* Subtle kinetic progress bar along the bottom edge */}
-      <div
-        className="absolute bottom-[calc(20px+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 flex items-center gap-1.5"
-        aria-hidden="true"
-      >
-        <span className="ll-splash-dot h-1.5 w-1.5 rounded-full bg-white/80" style={{ animationDelay: '0ms' }} />
-        <span className="ll-splash-dot h-1.5 w-1.5 rounded-full bg-white/80" style={{ animationDelay: '160ms' }} />
-        <span className="ll-splash-dot h-1.5 w-1.5 rounded-full bg-white/80" style={{ animationDelay: '320ms' }} />
       </div>
     </div>
   );
