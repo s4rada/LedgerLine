@@ -684,8 +684,13 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
 
   useLayoutEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta && meta.getAttribute('content') !== '#FF5500') {
-      meta.setAttribute('content', '#FF5500');
+    let themeRafId: number | null = null;
+    if (meta) {
+      // Nudge theme-color so iOS Safari re-evaluates its top bar tint when a fixed header mounts/unmounts across tabs
+      meta.setAttribute('content', '#FF5400');
+      themeRafId = window.requestAnimationFrame(() => {
+        meta.setAttribute('content', '#FF5500');
+      });
     }
 
     if (!isHomeViewportVisible) {
@@ -695,11 +700,15 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       lastMorphRef.current.morphTransform = '';
       lastMorphRef.current.modeState = '';
       stopSpring();
-      return;
+      return () => {
+        if (themeRafId !== null) window.cancelAnimationFrame(themeRafId);
+      };
     }
 
-    if (window.scrollY !== 0) {
+    if (window.scrollY !== 0 || document.documentElement.scrollTop !== 0 || document.body.scrollTop !== 0) {
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
     }
     measureLogoPositions();
 
@@ -738,6 +747,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       }
       return () => {
         disposed = true;
+        if (themeRafId !== null) window.cancelAnimationFrame(themeRafId);
         window.cancelAnimationFrame(rafId);
       };
     }
@@ -749,6 +759,7 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
     }, 180);
     return () => {
       disposed = true;
+      if (themeRafId !== null) window.cancelAnimationFrame(themeRafId);
       window.clearTimeout(timer);
       window.cancelAnimationFrame(rafId);
     };
@@ -2029,13 +2040,12 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
       }`}
     >
       <div
-        className="fixed top-0 inset-x-0 z-40 h-[max(env(safe-area-inset-top),6px)] bg-[#FF5500] pointer-events-none"
+        className="fixed top-0 inset-x-0 z-40 h-[env(safe-area-inset-top)] bg-[#FF5500] pointer-events-none"
         aria-hidden="true"
       />
       {showHomeViewport && (
         <header
-          aria-hidden="true"
-          className="fixed top-0 inset-x-0 lg:left-52 z-0 h-[calc(env(safe-area-inset-top)+44px)] bg-[#FF5500] pointer-events-none"
+          className="fixed top-0 inset-x-0 lg:left-52 z-[15] h-[calc(env(safe-area-inset-top)+44px)] sm:h-[calc(env(safe-area-inset-top)+48px)] bg-[#FF5500]"
         />
       )}
       {/* Desktop Sidebar */}
@@ -2141,7 +2151,8 @@ function BudgetWorkspace({ onAuthReady }: { onAuthReady?: () => void }) {
               ref={page1Ref}
               className="snap-start shrink-0 w-full h-full overflow-hidden min-w-0 relative touch-pan-x"
               style={{
-                background: 'linear-gradient(to bottom, #FF5500 0, #FF5500 56%, var(--ll-bg) 56%)',
+                backgroundColor: '#FF5500',
+                backgroundImage: 'linear-gradient(to bottom, #FF5500 0, #FF5500 56%, var(--ll-bg) 56%)',
               }}
             >
               {/* Morphing Shared Logo: continuous transform between Cover & Header */}

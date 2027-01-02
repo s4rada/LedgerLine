@@ -135,7 +135,7 @@ html.amoled {
 @layer base {
   html {
     background-color: #ff5500;
-    background: linear-gradient(
+    background-image: linear-gradient(
       to bottom,
       #ff5500 0,
       #ff5500 45vh,
@@ -148,7 +148,8 @@ html.amoled {
 
   body {
     font-family: var(--font-sans);
-    background: linear-gradient(
+    background-color: #ff5500;
+    background-image: linear-gradient(
       to bottom,
       #ff5500 0,
       #ff5500 45vh,
@@ -347,7 +348,8 @@ html.dark .calendar-glass-bg {
 }
 
 .ll-top-orange-bg {
-  background: linear-gradient(
+  background-color: #ff5500;
+  background-image: linear-gradient(
     to bottom,
     #ff5500 0,
     #ff5500 45vh,
